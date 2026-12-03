@@ -1,6 +1,6 @@
 /* Trip Checklist service worker: network first, cache as a fallback so it works fully offline.
    Registered as ./sw.js, so its scope is /trip-checklist/ only. */
-const CACHE = 'trip-checklist-v3';
+const CACHE = 'trip-checklist-v4';
 const SHELL = ['./', './index.html', './i18n.js', './core.js', './app.js', './manifest.webmanifest',
   './icons/favicon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 

@@ -23,7 +23,7 @@
       rule_unexpected: 'Unexpected “{c}”', rule_expected: 'Expected “{c}”', rule_incomplete: 'Incomplete rule', rule_unknown: 'Unknown word “{c}”',
 
       // nav & shell
-      tab_trips: 'Trips', tab_templates: 'Templates', tab_archive: 'Archive', tab_settings: 'Settings', nav_label: 'Sections',
+      tab_trips: 'Trips', tab_templates: 'Templates', tab_archive: 'Archive', tab_settings: 'Settings', nav_label: 'Sections', all_tools: 'All tools',
       to_light: 'Switch to light mode', to_dark: 'Switch to dark mode', close: 'Close', undo: 'Undo', undone: 'Undone',
       cancel: 'Cancel', save: 'Save', ok: 'OK', restore: 'Restore', duplicate: 'Duplicate', delete: 'Delete',
       save_failed: 'Couldn’t save on this device (storage is full or blocked). Export a backup to be safe.',
@@ -161,7 +161,7 @@
       w_template: 'Modelo “{name}”', w_trip: 'Viagem “{name}”', w_section: 'secção {k}', section_n: 'Secção {k}',
       rule_unexpected: '“{c}” inesperado', rule_expected: 'Falta “{c}”', rule_incomplete: 'Regra incompleta', rule_unknown: 'Palavra desconhecida “{c}”',
 
-      tab_trips: 'Viagens', tab_templates: 'Modelos', tab_archive: 'Arquivo', tab_settings: 'Definições', nav_label: 'Secções',
+      tab_trips: 'Viagens', tab_templates: 'Modelos', tab_archive: 'Arquivo', tab_settings: 'Definições', nav_label: 'Secções', all_tools: 'Todas as ferramentas',
       to_light: 'Mudar para modo claro', to_dark: 'Mudar para modo escuro', close: 'Fechar', undo: 'Anular', undone: 'Anulado',
       cancel: 'Cancelar', save: 'Guardar', ok: 'OK', restore: 'Repor', duplicate: 'Duplicar', delete: 'Apagar',
       save_failed: 'Não foi possível guardar neste dispositivo (armazenamento cheio ou bloqueado). Exporta uma cópia de segurança por precaução.',

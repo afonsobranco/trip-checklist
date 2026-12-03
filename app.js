@@ -15,6 +15,7 @@
   /* ---------- icons (Lucide-style, 24×24 stroke) ---------- */
   const ICONS = {
     suitcase: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="m8.5 13.5 2.5 2.5 4.5-5"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     back: '<path d="m15 18-6-6 6-6"/>',
     chev: '<path d="m6 9 6 6 6-6"/>',
     right: '<path d="m9 18 6-6-6-6"/>',
@@ -201,12 +202,16 @@
     const label = esc(L(dark ? 'to_light' : 'to_dark'));
     return '<button type="button" class="icon-btn" data-act="theme" aria-label="' + label + '" title="' + label + '">' + icon(dark ? 'sun' : 'moon') + '</button>';
   }
+  function hubLink() {
+    const label = esc(L('all_tools'));
+    return '<a class="icon-btn hub-link" href="https://afonsobranco.github.io/" aria-label="' + label + '" title="' + label + '">' + icon('grid') + '</a>';
+  }
   function renderTopbar(r, extra) {
     const top = $('#topbar');
     if (extra) { top.innerHTML = '<div class="wrap">' + extra + '</div>'; return; }
     top.innerHTML = '<div class="wrap"><h1 class="brand"><span class="logo">' + icon('suitcase') + '</span>Trip Checklist</h1>' +
       '<nav class="desk-nav" aria-label="' + esc(L('nav_label')) + '">' + TABS.map(t => '<a href="' + t.hash + '"' + (t.view === r.view ? ' aria-current="page"' : '') + '>' + icon(t.icon) + esc(L(t.label)) + '</a>').join('') + '</nav>' +
-      themeBtn() + '</div>';
+      hubLink() + themeBtn() + '</div>';
   }
   function renderTabbar(r) {
     $('#tabbar').innerHTML = '<div class="wrap">' + TABS.map(t => '<a class="tab" href="' + t.hash + '"' + (t.view === r.view ? ' aria-current="page"' : '') + '>' + icon(t.icon) + '<span>' + esc(L(t.label)) + '</span></a>').join('') + '</div>';
