@@ -15,6 +15,7 @@ Reusable packing lists you tick off, pack to come home, and keep improving. Buil
 - **Share**: the whole list, or only what's left to pack, as plain text. Uses the Web Share API where available, otherwise copies to the clipboard.
 - **Backup**: JSON export and import, with validation and a preview, then replace or add to your data. Deletes, resets and imports can all be undone.
 - Light and dark mode (follows the system, with a toggle).
+- English and European Portuguese. It follows the browser language, and you can change it in Settings. The starter templates come in both languages, and any you haven't edited switch with the language. Quantity rules also accept `noites` and `dias`.
 
 Data lives in `localStorage` under keys prefixed `trip-checklist-` (the origin is shared with other tools on afonsobranco.github.io).
 
@@ -23,6 +24,7 @@ Data lives in `localStorage` under keys prefixed `trip-checklist-` (the origin i
 | File | What it does |
 |------|--------------|
 | `index.html` | Markup and styles |
+| `i18n.js` | English and Portuguese strings, plural nouns, language detection |
 | `core.js` | Data model, quantity rules, template merging, progress, text export, save-back diff, backup validation (no DOM) |
 | `app.js` | UI |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA (service worker scoped to `/trip-checklist/`) |

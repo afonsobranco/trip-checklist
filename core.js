@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
 
+  const I = (typeof module !== 'undefined' && module.exports) ? require('./i18n.js') : root.I18N;
   const DATA_VERSION = 1;
   const MAX_NAME = 120;
   const MAX_RULE = 120;
@@ -35,7 +36,7 @@
       m = re.exec(src);
       if (!m) {
         if (/^\s*$/.test(src.slice(pos))) break;
-        throw new Error('Unexpected "' + src.slice(pos).trim()[0] + '"');
+        throw new Error(I.t('rule_unexpected', { c: src.slice(pos).trim()[0] }));
       }
       pos = re.lastIndex;
       if (m[1] != null) tokens.push({ t: 'num', v: parseFloat(m[1].replace(',', '.')) });
@@ -62,7 +63,7 @@
     const peek = () => tokens[i];
     const eat = (v) => {
       const tk = tokens[i];
-      if (!tk || tk.v !== v) throw new Error('Expected "' + v + '"');
+      if (!tk || tk.v !== v) throw new Error(I.t('rule_expected', { c: v }));
       i++;
     };
     const FUNCS = {
@@ -92,12 +93,12 @@
     }
     function primary() {
       const tk = tokens[i++];
-      if (!tk) throw new Error('Incomplete rule');
+      if (!tk) throw new Error(I.t('rule_incomplete'));
       if (tk.t === 'num') { const v = tk.v; return () => v; }
       if (tk.t === 'op' && tk.v === '(') { const f = expr(); eat(')'); return f; }
       if (tk.t === 'id') {
-        if (tk.v === 'n' || tk.v === 'night' || tk.v === 'nights') { usesNights = true; return (s) => s.n; }
-        if (tk.v === 'd' || tk.v === 'day' || tk.v === 'days') { usesNights = true; return (s) => s.n + 1; }
+        if (tk.v === 'n' || tk.v === 'night' || tk.v === 'nights' || tk.v === 'noite' || tk.v === 'noites') { usesNights = true; return (s) => s.n; }
+        if (tk.v === 'd' || tk.v === 'day' || tk.v === 'days' || tk.v === 'dia' || tk.v === 'dias') { usesNights = true; return (s) => s.n + 1; }
         if (FUNCS[tk.v]) {
           eat('(');
           const args = [expr()];
@@ -106,21 +107,22 @@
           const f = FUNCS[tk.v];
           return (s) => f(args.map(a => a(s)));
         }
-        throw new Error('Unknown word "' + tk.v + '"');
+        throw new Error(I.t('rule_unknown', { c: tk.v }));
       }
-      throw new Error('Unexpected "' + tk.v + '"');
+      throw new Error(I.t('rule_unexpected', { c: tk.v }));
     }
     const fn = expr();
-    if (i < tokens.length) throw new Error('Unexpected "' + tokens[i].v + '"');
+    if (i < tokens.length) throw new Error(I.t('rule_unexpected', { c: tokens[i].v }));
     return { empty: false, fn, usesNights };
   }
 
   const ruleCache = new Map();
   function getRule(rule) {
-    const key = String(rule == null ? '' : rule).trim();
+    const src = String(rule == null ? '' : rule).trim();
+    const key = I.getLang() + '|' + src;
     if (ruleCache.has(key)) return ruleCache.get(key);
     let out;
-    try { out = compileRule(key); out.error = null; } catch (e) { out = { empty: false, fn: () => null, usesNights: false, error: e.message }; }
+    try { out = compileRule(src); out.error = null; } catch (e) { out = { empty: false, fn: () => null, usesNights: false, error: e.message }; }
     if (ruleCache.size > 500) ruleCache.clear();
     ruleCache.set(key, out);
     return out;
@@ -147,7 +149,7 @@
     const s = String(rule == null ? '' : rule).trim().slice(0, MAX_RULE);
     if (!s) return '';
     if (getRule(s).error) return s;
-    return s.toLowerCase().replace(/\s+/g, '').replace(/nights?/g, 'n').replace(/days?/g, 'd')
+    return s.toLowerCase().replace(/\s+/g, '').replace(/nights?|noites?/g, 'n').replace(/days?|dias?/g, 'd')
       .replace(/×/g, '*').replace(/(^|[\d)nd])x(?=[\d(nd])/g, '$1*')
       .replace(/([+\-])/g, ' $1 ').replace(/,/g, ', ').replace(/^\s*-\s*/, '-').replace(/\(\s+-\s+/g, '(-').trim();
   }
@@ -180,17 +182,17 @@
     return nightsBetween(trip.start, trip.end);
   }
 
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function formatDateRange(start, end) {
     const a = parseISODate(start); const b = parseISODate(end);
+    const MONTHS = I.t('months').split(' ');
     const f = (d, withYear) => d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + (withYear ? ' ' + d.getUTCFullYear() : '');
     if (a && b) {
       if (a.getUTCFullYear() !== b.getUTCFullYear()) return f(a, true) + ' – ' + f(b, true);
       if (a.getUTCMonth() === b.getUTCMonth()) return a.getUTCDate() + '–' + f(b, true);
       return f(a) + ' – ' + f(b, true);
     }
-    if (a) return 'From ' + f(a, true);
-    if (b) return 'Until ' + f(b, true);
+    if (a) return I.t('from_date', { d: f(a, true) });
+    if (b) return I.t('until_date', { d: f(b, true) });
     return '';
   }
 
@@ -210,8 +212,8 @@
     };
   }
 
-  function starterTemplates() {
-    return [
+  const STARTERS = {
+    en: () => [
       T('tpl-beach', 'Beach', '🏖️', [
         ['Clothes', [['Swimsuit', '2'], ['Underwear', 'n + 1'], ['T-shirts', 'n'], ['Shorts', 'max(2, n / 3)'], 'Light dress or shirt for dinner', ['Socks', 'n / 2'], 'Sleepwear', 'Light jacket or hoodie', 'Flip-flops', 'Sandals']],
         ['Beach gear', ['Beach towel', 'Sunscreen', 'After-sun', 'Sunglasses', 'Hat or cap', 'Beach bag', 'Water bottle', 'Book']],
@@ -255,7 +257,77 @@
         ['Health & hygiene', ['First-aid kit', 'Insect repellent', 'Sunscreen', 'Toilet paper', 'Hand sanitiser', 'Biodegradable soap', 'Quick-dry towel', 'Toothbrush and toothpaste']],
         ['Documents', ['ID card', 'Wallet', 'Campsite booking', 'Map', 'Phone charger', 'Power bank']],
       ]),
-    ];
+    ],
+    pt: () => [
+      T('tpl-beach', 'Praia', '🏖️', [
+        ['Roupa', [['Fato de banho', '2'], ['Cuecas', 'n + 1'], ['T-shirts', 'n'], ['Calções', 'max(2, n / 3)'], 'Vestido ou camisa para jantar', ['Meias', 'n / 2'], 'Pijama', 'Casaco leve ou sweat', 'Chinelos', 'Sandálias']],
+        ['Praia', ['Toalha de praia', 'Protetor solar', 'Creme pós-solar', 'Óculos de sol', 'Chapéu ou boné', 'Saco de praia', 'Garrafa de água', 'Livro']],
+        ['Higiene', ['Escova de dentes', 'Pasta de dentes', 'Desodorizante', 'Champô', 'Lâmina de barbear', 'Protetor labial com FPS', 'Repelente de insetos']],
+        ['Tecnologia', ['Carregador do telemóvel', 'Bateria externa', 'Auriculares', 'Bolsa impermeável para o telemóvel']],
+        ['Documentos', ['Cartão de Cidadão ou passaporte', 'Carteira', 'Cartão do seguro de saúde', 'Confirmações de reserva', 'Chaves de casa']],
+      ]),
+      T('tpl-ski', 'Ski / Neve', '⛷️', [
+        ['Equipamento de ski', ['Casaco de ski', 'Calças de ski', 'Luvas', 'Luvas de reserva', 'Máscara de ski', 'Capacete', 'Tapa-pescoço', ['Meias de ski', 'd'], 'Forfait']],
+        ['Roupa', [['Camadas térmicas', 'max(2, n / 2)'], ['Camadas intermédias / polar', '2'], ['Cuecas', 'n + 1'], ['Meias quentes', 'n / 2'], ['T-shirts', 'n / 2'], 'Calças de ganga ou calças quentes', 'Gorro', 'Botas de neve', 'Pijama']],
+        ['Higiene', ['Escova de dentes', 'Pasta de dentes', 'Desodorizante', 'Protetor solar FPS 50', 'Protetor labial com FPS', 'Creme hidratante', 'Analgésicos', 'Pensos para bolhas']],
+        ['Tecnologia', ['Carregador do telemóvel', 'Bateria externa', 'Auriculares', 'Aquecedores de mãos']],
+        ['Documentos', ['Cartão de Cidadão ou passaporte', 'Carteira', 'Seguro de viagem', 'Cartão Europeu de Seguro de Doença', 'Confirmações de reserva']],
+      ]),
+      T('tpl-work', 'Viagem de trabalho', '💼', [
+        ['Roupa', [['Camisas', 'd'], ['Calças', 'max(1, n / 2)'], 'Blazer', ['Cuecas', 'n + 1'], ['Meias', 'n + 1'], 'Sapatos formais', 'Cinto', 'Pijama', 'Roupa informal']],
+        ['Trabalho', ['Portátil', 'Carregador do portátil', 'Caderno e caneta', 'Cartões de visita', 'Crachá / cartão de acesso', 'Apresentação numa pen USB']],
+        ['Tecnologia', ['Carregador do telemóvel', 'Bateria externa', 'Auriculares', 'Adaptador de viagem', 'Hub USB-C']],
+        ['Higiene', ['Escova de dentes', 'Pasta de dentes', 'Desodorizante', 'Lâmina de barbear', 'Produto para o cabelo', 'Medicação']],
+        ['Documentos', ['Cartão de Cidadão ou passaporte', 'Carteira', 'Cartão da empresa', 'Cartão de embarque', 'Confirmação do hotel', 'Envelope para recibos de despesas']],
+      ]),
+      T('tpl-city', 'Fim de semana na cidade', '🏙️', [
+        ['Roupa', [['Mudas de roupa', 'n'], ['Cuecas', 'n + 1'], ['Meias', 'n + 1'], 'Sapatos confortáveis para caminhar', 'Casaco leve', 'Pijama', 'Algo elegante para jantar']],
+        ['Saco para o dia', ['Mochila pequena ou saco', 'Garrafa de água', 'Guarda-chuva', 'Óculos de sol', 'Snacks']],
+        ['Higiene', ['Escova de dentes', 'Pasta de dentes', 'Desodorizante', 'Champô de viagem', 'Medicação']],
+        ['Tecnologia', ['Carregador do telemóvel', 'Bateria externa', 'Auriculares', 'Mapas offline descarregados']],
+        ['Documentos', ['Cartão de Cidadão ou passaporte', 'Carteira', 'Bilhetes', 'Confirmação do hotel', 'Chaves de casa']],
+      ]),
+      T('tpl-gym', 'Saco do ginásio / CrossFit', '🏋️', [
+        ['Roupa', ['T-shirt de treino', 'Calções ou leggings', 'Top desportivo', 'Meias', 'Sapatilhas de treino', 'Muda de roupa', 'Roupa interior']],
+        ['Equipamento', ['Cinto de levantamento', 'Joelheiras', 'Munhequeiras', 'Grips', 'Corda de saltar', 'Magnésio', 'Sapatos de halterofilismo']],
+        ['Recuperação', ['Garrafa de água', 'Shaker de proteína', 'Snack', 'Toalha', 'Tape', 'Creme de mãos']],
+        ['Duche', ['Gel de banho', 'Chinelos', 'Desodorizante', 'Escova de cabelo', 'Saco para roupa molhada']],
+        ['Essenciais', ['Telemóvel', 'Auriculares', 'Cartão do ginásio', 'Cadeado', 'Chaves']],
+      ]),
+      T('tpl-camping', 'Campismo', '⛺', [
+        ['Abrigo', ['Tenda', 'Estacas e martelo', 'Saco-cama', 'Colchão de campismo', 'Almofada', 'Lona']],
+        ['Cozinha', ['Fogareiro e gás', 'Isqueiro', 'Panela e frigideira', 'Pratos, copos e talheres', 'Faca', 'Geleira', 'Garrafão de água', 'Kit para lavar a loiça', 'Sacos do lixo']],
+        ['Roupa', [['T-shirts', 'n'], ['Cuecas', 'n + 1'], ['Meias quentes', 'n + 1'], 'Polar', 'Casaco impermeável', 'Calças de caminhada', 'Botas de caminhada', 'Calçado para o acampamento', 'Gorro']],
+        ['Ferramentas e luz', ['Lanterna frontal', 'Pilhas de reserva', 'Lanterna de campismo', 'Canivete multiusos', 'Corda', 'Fita adesiva']],
+        ['Saúde e higiene', ['Kit de primeiros socorros', 'Repelente de insetos', 'Protetor solar', 'Papel higiénico', 'Desinfetante de mãos', 'Sabão biodegradável', 'Toalha de secagem rápida', 'Escova e pasta de dentes']],
+        ['Documentos', ['Cartão de Cidadão', 'Carteira', 'Reserva do parque de campismo', 'Mapa', 'Carregador do telemóvel', 'Bateria externa']],
+      ]),
+    ],
+  };
+
+  /** The six built-in templates, in the given language (default: the current one). Same ids in every language. */
+  function starterTemplates(lang) {
+    return (STARTERS[lang || I.getLang()] || STARTERS.en)();
+  }
+
+  /** Switch built-in templates the user never edited to another language (ids stay the same,
+   *  so trips made from them keep working). Returns how many were switched. */
+  function localizeStarters(state, lang) {
+    const target = new Map(starterTemplates(lang).map(t => [t.id, t]));
+    const versions = Object.keys(STARTERS).map(l => new Map(starterTemplates(l).map(t => [t.id, t])));
+    const shape = t => stableStr({ name: t.name, icon: t.icon, sections: t.sections });
+    let n = 0;
+    state.templates = state.templates.map(t => {
+      const to = target.get(t.id);
+      if (!t.starter || !to) return t;
+      const unedited = versions.some(v => v.has(t.id) && shape(v.get(t.id)) === shape(t));
+      if (!unedited || shape(to) === shape(t)) return t;
+      n++;
+      const out = clone(to);
+      if (t.updatedAt) out.updatedAt = t.updatedAt;
+      return out;
+    });
+    return n;
   }
 
   /* ---------- creating trips ---------- */
@@ -343,7 +415,7 @@
   }
 
   function defaultTripName(tpls) {
-    if (!tpls.length) return 'New trip';
+    if (!tpls.length) return I.t('new_trip_name');
     return tpls.map(t => t.name).join(' + ');
   }
 
@@ -351,7 +423,7 @@
   function duplicateTrip(trip) {
     const t = clone(trip);
     t.id = uid('trip');
-    t.name = cleanName(trip.name.replace(/\s*\(copy( \d+)?\)$/, '') + ' (copy)');
+    t.name = cleanName(trip.name.replace(/\s*\((copy|cópia)( \d+)?\)$/, '') + ' ' + I.t('copy_suffix'));
     t.archived = false; delete t.archivedAt;
     t.phase = 'out';
     t.start = ''; t.end = '';
@@ -409,8 +481,8 @@
     const n = tripNights(trip);
     const lines = [];
     const range = formatDateRange(trip.start, trip.end);
-    const meta = [range, n != null ? n + (n === 1 ? ' night' : ' nights') : ''].filter(Boolean).join(' · ');
-    lines.push('🧳 ' + trip.name + (phase === 'back' ? ' — packing to come home' : ''));
+    const meta = [range, n != null ? I.n(n, 'night') : ''].filter(Boolean).join(' · ');
+    lines.push('🧳 ' + trip.name + (phase === 'back' ? I.t('text_coming_home') : ''));
     if (meta) lines.push(meta);
     for (const s of trip.sections) {
       const items = s.items.filter(it => inScope(trip, it, phase) && (!opts.onlyUnpacked || !it[k]));
@@ -422,12 +494,12 @@
         lines.push((opts.onlyUnpacked ? '• ' : (it[k] ? '☑ ' : '☐ ')) + it.name + (q ? ' ' + q : ''));
       }
     }
-    if (lines.length <= 2) lines.push('', opts.onlyUnpacked ? 'Everything is packed.' : '(empty list)');
+    if (lines.length <= 2) lines.push('', opts.onlyUnpacked ? I.t('text_all_packed') : I.t('text_empty'));
     return lines.join('\n');
   }
 
   function templateToText(tpl) {
-    const lines = [(tpl.icon ? tpl.icon + ' ' : '') + tpl.name + ' packing list'];
+    const lines = [(tpl.icon ? tpl.icon + ' ' : '') + tpl.name + ' — ' + I.t('text_packing_list')];
     for (const s of tpl.sections) {
       if (!s.items.length) continue;
       lines.push('', s.name.toUpperCase());
@@ -535,9 +607,9 @@
    *  Throws only if the overall shape is unusable. */
   function sanitizeState(raw, errors) {
     errors = errors || [];
-    if (!isObj(raw)) throw new Error('The file does not contain Trip Checklist data.');
+    if (!isObj(raw)) throw new Error(I.t('e_not_data'));
     const data = isObj(raw.data) && (raw.app === 'trip-checklist' || Array.isArray(raw.data.templates)) ? raw.data : raw;
-    if (!Array.isArray(data.templates) && !Array.isArray(data.trips)) throw new Error('No templates or trips found in this file.');
+    if (!Array.isArray(data.templates) && !Array.isArray(data.trips)) throw new Error(I.t('e_nothing'));
     const ids = new Set();
     const freshId = (id, prefix) => {
       let v = typeof id === 'string' && /^[\w-]{1,64}$/.test(id) ? id : '';
@@ -546,12 +618,12 @@
       return v;
     };
     const cleanItems = (arr, where, withTicks) => {
-      if (!Array.isArray(arr)) { errors.push(where + ': items missing, skipped.'); return []; }
+      if (!Array.isArray(arr)) { errors.push(I.t('e_items_missing', { w: where })); return []; }
       const out = [];
       arr.forEach((it, k) => {
-        if (!isObj(it) || !cleanName(it.name)) { errors.push(where + ': item ' + (k + 1) + ' has no name, skipped.'); return; }
+        if (!isObj(it) || !cleanName(it.name)) { errors.push(I.t('e_item_noname', { w: where, k: k + 1 })); return; }
         let qty = typeof it.qty === 'number' ? String(it.qty) : (typeof it.qty === 'string' ? it.qty.trim().slice(0, MAX_RULE) : '');
-        if (qty && !isValidRule(qty)) { errors.push(where + ': quantity "' + qty + '" for ' + cleanName(it.name) + ' is not valid, cleared.'); qty = ''; }
+        if (qty && !isValidRule(qty)) { errors.push(I.t('e_bad_qty', { w: where, q: qty, name: cleanName(it.name) })); qty = ''; }
         const item = { id: freshId(it.id, withTicks ? 'i' : 'ti'), name: cleanName(it.name), qty };
         if (withTicks) {
           item.srcs = Array.isArray(it.srcs) ? it.srcs.filter(x => isObj(x) && typeof x.t === 'string' && typeof x.i === 'string').map(x => ({ t: x.t, i: x.i })) : [];
@@ -564,11 +636,11 @@
       return out;
     };
     const cleanSections = (arr, where, withTicks) => {
-      if (!Array.isArray(arr)) { errors.push(where + ': sections missing.'); return []; }
+      if (!Array.isArray(arr)) { errors.push(I.t('e_sections_missing', { w: where })); return []; }
       const out = [];
       arr.forEach((s, k) => {
-        if (!isObj(s)) { errors.push(where + ': section ' + (k + 1) + ' is not valid, skipped.'); return; }
-        const sec = { id: freshId(s.id, withTicks ? 's' : 'ts'), name: cleanName(s.name) || 'Section ' + (k + 1), items: cleanItems(s.items, where + ' › ' + (cleanName(s.name) || 'section ' + (k + 1)), withTicks) };
+        if (!isObj(s)) { errors.push(I.t('e_section_bad', { w: where, k: k + 1 })); return; }
+        const sec = { id: freshId(s.id, withTicks ? 's' : 'ts'), name: cleanName(s.name) || I.t('section_n', { k: k + 1 }), items: cleanItems(s.items, where + ' › ' + (cleanName(s.name) || I.t('w_section', { k: k + 1 })), withTicks) };
         if (withTicks) {
           sec.srcs = Array.isArray(s.srcs) ? s.srcs.filter(x => isObj(x) && typeof x.t === 'string' && typeof x.s === 'string').map(x => ({ t: x.t, s: x.s })) : [];
           if (s.collapsed === true) sec.collapsed = true;
@@ -579,21 +651,21 @@
     };
     const templates = [];
     (Array.isArray(data.templates) ? data.templates : []).forEach((t, k) => {
-      if (!isObj(t) || !cleanName(t.name)) { errors.push('Template ' + (k + 1) + ' has no name, skipped.'); return; }
-      const tpl = { id: freshId(t.id, 'tpl'), name: cleanName(t.name), icon: typeof t.icon === 'string' ? t.icon.slice(0, 8) : '', sections: cleanSections(t.sections, 'Template "' + cleanName(t.name) + '"', false) };
+      if (!isObj(t) || !cleanName(t.name)) { errors.push(I.t('e_tpl_noname', { k: k + 1 })); return; }
+      const tpl = { id: freshId(t.id, 'tpl'), name: cleanName(t.name), icon: typeof t.icon === 'string' ? t.icon.slice(0, 8) : '', sections: cleanSections(t.sections, I.t('w_template', { name: cleanName(t.name) }), false) };
       if (t.starter === true) tpl.starter = true;
       if (typeof t.updatedAt === 'string') tpl.updatedAt = t.updatedAt.slice(0, 40);
       templates.push(tpl);
     });
     const trips = [];
     (Array.isArray(data.trips) ? data.trips : []).forEach((t, k) => {
-      if (!isObj(t) || !cleanName(t.name)) { errors.push('Trip ' + (k + 1) + ' has no name, skipped.'); return; }
+      if (!isObj(t) || !cleanName(t.name)) { errors.push(I.t('e_trip_noname', { k: k + 1 })); return; }
       const nights = Number.isInteger(t.nights) && t.nights >= 0 && t.nights < 1000 ? t.nights : null;
       const trip = {
         id: freshId(t.id, 'trip'), name: cleanName(t.name),
         start: ISO_DATE.test(t.start) ? t.start : '', end: ISO_DATE.test(t.end) ? t.end : '', nights,
         templateIds: Array.isArray(t.templateIds) ? t.templateIds.filter(x => typeof x === 'string') : [],
-        sections: cleanSections(t.sections, 'Trip "' + cleanName(t.name) + '"', true),
+        sections: cleanSections(t.sections, I.t('w_trip', { name: cleanName(t.name) }), true),
         phase: t.phase === 'back' ? 'back' : 'out',
         archived: t.archived === true,
         createdAt: typeof t.createdAt === 'string' ? t.createdAt.slice(0, 40) : new Date().toISOString(),
@@ -619,7 +691,7 @@
         items: count(state.templates) + count(state.trips),
         exportedAt: isObj(raw) && typeof raw.exportedAt === 'string' ? raw.exportedAt : null,
       };
-      if (!summary.templates && !state.trips.length) return { ok: false, errors: ['The file has no templates or trips.'].concat(errors), state: null, summary };
+      if (!summary.templates && !state.trips.length) return { ok: false, errors: [I.t('e_empty')].concat(errors), state: null, summary };
       return { ok: true, errors, state, summary };
     } catch (e) {
       return { ok: false, errors: [e.message], state: null, summary: null };
@@ -661,7 +733,7 @@
     DATA_VERSION, uid, clone, norm, cleanName,
     evalQty, isValidRule, tidyRule, parseItemInput, qtyLabel,
     nightsBetween, tripNights, formatDateRange, parseISODate,
-    starterTemplates, mergeTemplates, addTemplateToTrip, combineRules, createTrip, duplicateTrip,
+    starterTemplates, localizeStarters, mergeTemplates, addTemplateToTrip, combineRules, createTrip, duplicateTrip,
     progress, inScope, backScopeActive, tickKey,
     tripToText, templateToText,
     planSaveBack, applySaveBack, templateFromTrip,

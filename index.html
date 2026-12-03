@@ -331,6 +331,9 @@
     .actionbar .wrap { display: flex; gap: 8px; }
     .actionbar .btn { flex: 1; padding: 0 8px; min-height: 50px; border-color: var(--border); font-size: 0.9rem; }
     .actionbar .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+    .actionbar .btn { min-width: 0; }
+    .actionbar .lbl-s { display: none; }
+    @media (max-width: 420px) { .actionbar .lbl-l { display: none; } .actionbar .lbl-s { display: inline; } }
     @media (max-width: 340px) { .actionbar .btn .lbl { display: none; } }
     @media (min-width: 760px) {
       .actionbar { left: 50%; right: auto; width: min(728px, calc(100vw - 32px)); transform: translateX(-50%); bottom: 18px; border: 1px solid var(--border); border-radius: 18px; padding: 8px; box-shadow: var(--shadow-lg); }
@@ -442,7 +445,8 @@
   <div class="toast-host" id="toasts" role="status" aria-live="polite"></div>
   <dialog class="sheet" id="sheet" aria-labelledby="sheet-title"></dialog>
   <input type="file" id="import-file" accept="application/json,.json" hidden>
-  <noscript><p style="padding:20px">Trip Checklist needs JavaScript.</p></noscript>
+  <noscript><p style="padding:20px">Trip Checklist needs JavaScript. · O Trip Checklist precisa de JavaScript.</p></noscript>
+  <script src="i18n.js"></script>
   <script src="core.js"></script>
   <script src="app.js"></script>
 </body>

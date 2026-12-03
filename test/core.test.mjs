@@ -152,4 +152,52 @@ test('backup round trip and validation', () => {
   assert.equal(m.added, 0); assert.equal(m.skipped, 7);
 });
 
+const I18N = require('../i18n.js');
+
+test('portuguese', () => {
+  I18N.setLang('pt');
+  try {
+    const en = TC.starterTemplates('en'); const pt = TC.starterTemplates('pt');
+    assert.deepEqual(pt.map(t => t.id), en.map(t => t.id));
+    pt.forEach((t, i) => {
+      assert.deepEqual(t.sections.map(s => s.items.length), en[i].sections.map(s => s.items.length), t.name + ' has the same shape');
+      t.sections.forEach((s, si) => s.items.forEach((it, ii) => assert.equal(it.qty, en[i].sections[si].items[ii].qty, it.name + ' keeps its rule')));
+    });
+    assert.equal(TC.starterTemplates()[0].name, 'Praia');
+    assert.equal(TC.evalQty('noites + 1', 4).qty, 5);
+    assert.equal(TC.evalQty('dias', 4).qty, 5);
+    assert.equal(TC.tidyRule('noites+1'), 'n + 1');
+    assert.match(TC.evalQty('foo', 1).error, /Palavra desconhecida/);
+    assert.equal(TC.formatDateRange('2026-07-12', '2026-08-02'), '12 jul – 2 ago 2026');
+    assert.deepEqual(TC.parseItemInput('Meias x3'), { name: 'Meias', qty: '3' });
+    const praia = pt[0]; const cidade = pt[3];
+    const trip = TC.createTrip({ name: '', start: '2026-07-12', end: '2026-07-19', templates: [praia, cidade] });
+    assert.equal(trip.name, 'Praia + Fim de semana na cidade');
+    const names = trip.sections.flatMap(s => s.items.map(i => i.name));
+    assert.equal(names.length, new Set(names.map(TC.norm)).size);
+    const txt = TC.tripToText(trip);
+    assert.match(txt, /^🧳 Praia \+ Fim de semana na cidade\n12–19 jul 2026 · 7 noites/);
+    assert.match(txt, /☐ Cuecas ×8/);
+    assert.equal(TC.duplicateTrip(trip).name, 'Praia + Fim de semana na cidade (cópia)');
+    assert.equal(TC.validateBackup({ hello: 1 }).errors[0], 'Não há modelos nem viagens neste ficheiro.');
+    // unedited starters switch language, edited ones stay
+    const state = { templates: TC.starterTemplates('en'), trips: [] };
+    state.templates[1].name = 'My ski list';
+    const n = TC.localizeStarters(state, 'pt');
+    assert.equal(n, 5);
+    assert.equal(state.templates[0].name, 'Praia');
+    assert.equal(state.templates[1].name, 'My ski list');
+    assert.equal(TC.localizeStarters(state, 'pt'), 0);
+    assert.equal(TC.localizeStarters(state, 'en'), 5);
+    assert.equal(state.templates[0].name, 'Beach');
+    assert.equal(I18N.n(1, 'item') + ' / ' + I18N.n(2, 'section'), '1 item / 2 secções');
+  } finally { I18N.setLang('en'); }
+});
+
+test('every key has both languages', () => {
+  const en = Object.keys(I18N.STR.en).sort(); const pt = Object.keys(I18N.STR.pt).sort();
+  assert.deepEqual(pt.filter(k => !en.includes(k)), []);
+  assert.deepEqual(en.filter(k => !pt.includes(k)), []);
+});
+
 console.log(process.exitCode ? 'Some tests failed' : 'All ' + passed + ' tests passed');

@@ -4,11 +4,13 @@
   const TC = window.TC;
   const KEY = 'trip-checklist-data';
   const THEME_KEY = 'trip-checklist-theme';
+  const LANG_KEY = 'trip-checklist-lang';
 
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
+  const L = (k, v) => I18N.t(k, v);
+  const plural = (n, noun) => I18N.n(n, noun);
 
   /* ---------- icons (Lucide-style, 24×24 stroke) ---------- */
   const ICONS = {
@@ -62,11 +64,29 @@
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch (e) {
-      if (!storageWarned) { storageWarned = true; toast('Couldn’t save on this device (storage is full or blocked). Export a backup to be safe.'); }
+      if (!storageWarned) { storageWarned = true; toast(L('save_failed')); }
       return false;
     }
   }
+  /* ---------- language ---------- */
+  function savedLang() { try { const l = localStorage.getItem(LANG_KEY); return I18N.LANGS.includes(l) ? l : 'auto'; } catch (e) { return 'auto'; } }
+  function applyLang() {
+    const l = savedLang() === 'auto' ? I18N.detect(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]) : savedLang();
+    I18N.setLang(l);
+    document.documentElement.lang = l === 'pt' ? 'pt-PT' : 'en';
+  }
+  const locale = () => (I18N.getLang() === 'pt' ? 'pt-PT' : 'en-GB');
+  applyLang();
+
   let state = load();
+  if (TC.localizeStarters(state, I18N.getLang())) save();
+
+  function setLanguage(l) {
+    try { if (l === 'auto') localStorage.removeItem(LANG_KEY); else localStorage.setItem(LANG_KEY, l); } catch (e) { /* ignore */ }
+    applyLang();
+    if (TC.localizeStarters(state, I18N.getLang())) save();
+    render();
+  }
 
   /* ---------- theme ---------- */
   const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -108,11 +128,11 @@
     render();
     if (undoMsg) {
       toast(undoMsg, {
-        action: 'Undo',
+        action: L('undo'),
         onAction() {
           state = JSON.parse(before); save();
           if (opts && opts.undoRoute) go(opts.undoRoute); else render();
-          toast('Undone');
+          toast(L('undone'));
         },
       });
     }
@@ -136,7 +156,7 @@
   function openSheet({ title, body, foot, onMount, onClose, wide }) {
     // A fresh inner element per sheet, so listeners added in onMount never pile up on the dialog.
     sheet.innerHTML = '<div class="sheet-inner">' +
-      '<div class="sheet-head"><h2 id="sheet-title">' + esc(title) + '</h2><button type="button" class="icon-btn" data-close aria-label="Close">' + icon('x') + '</button></div>' +
+      '<div class="sheet-head"><h2 id="sheet-title">' + esc(title) + '</h2><button type="button" class="icon-btn" data-close aria-label="' + esc(L('close')) + '">' + icon('x') + '</button></div>' +
       '<div class="sheet-body">' + body + '</div>' + (foot ? '<div class="sheet-foot">' + foot + '</div>' : '') + '</div>';
     const inner = sheet.firstElementChild;
     sheet.style.maxWidth = wide ? '640px' : '';
@@ -168,24 +188,26 @@
 
   /* ---------- top bar & tabs ---------- */
   const TABS = [
-    { view: 'trips', hash: '#/', label: 'Trips', icon: 'suitcase' },
-    { view: 'templates', hash: '#/templates', label: 'Templates', icon: 'layers' },
-    { view: 'archive', hash: '#/archive', label: 'Archive', icon: 'archive' },
-    { view: 'settings', hash: '#/settings', label: 'Settings', icon: 'sliders' },
+    { view: 'trips', hash: '#/', label: 'tab_trips', icon: 'suitcase' },
+    { view: 'templates', hash: '#/templates', label: 'tab_templates', icon: 'layers' },
+    { view: 'archive', hash: '#/archive', label: 'tab_archive', icon: 'archive' },
+    { view: 'settings', hash: '#/settings', label: 'tab_settings', icon: 'sliders' },
   ];
   function themeBtn() {
     const dark = effectiveTheme() === 'dark';
-    return '<button type="button" class="icon-btn" data-act="theme" aria-label="Switch to ' + (dark ? 'light' : 'dark') + ' mode" title="Switch to ' + (dark ? 'light' : 'dark') + ' mode">' + icon(dark ? 'sun' : 'moon') + '</button>';
+    const label = esc(L(dark ? 'to_light' : 'to_dark'));
+    return '<button type="button" class="icon-btn" data-act="theme" aria-label="' + label + '" title="' + label + '">' + icon(dark ? 'sun' : 'moon') + '</button>';
   }
   function renderTopbar(r, extra) {
     const top = $('#topbar');
     if (extra) { top.innerHTML = '<div class="wrap">' + extra + '</div>'; return; }
     top.innerHTML = '<div class="wrap"><h1 class="brand"><span class="logo">' + icon('suitcase') + '</span>Trip Checklist</h1>' +
-      '<nav class="desk-nav" aria-label="Sections">' + TABS.map(t => '<a href="' + t.hash + '"' + (t.view === r.view ? ' aria-current="page"' : '') + '>' + icon(t.icon) + t.label + '</a>').join('') + '</nav>' +
+      '<nav class="desk-nav" aria-label="' + esc(L('nav_label')) + '">' + TABS.map(t => '<a href="' + t.hash + '"' + (t.view === r.view ? ' aria-current="page"' : '') + '>' + icon(t.icon) + esc(L(t.label)) + '</a>').join('') + '</nav>' +
       themeBtn() + '</div>';
   }
   function renderTabbar(r) {
-    $('#tabbar').innerHTML = '<div class="wrap">' + TABS.map(t => '<a class="tab" href="' + t.hash + '"' + (t.view === r.view ? ' aria-current="page"' : '') + '>' + icon(t.icon) + '<span>' + t.label + '</span></a>').join('') + '</div>';
+    $('#tabbar').innerHTML = '<div class="wrap">' + TABS.map(t => '<a class="tab" href="' + t.hash + '"' + (t.view === r.view ? ' aria-current="page"' : '') + '>' + icon(t.icon) + '<span>' + esc(L(t.label)) + '</span></a>').join('') + '</div>';
+    $('#tabbar').setAttribute('aria-label', L('nav_label'));
   }
 
   /* ---------- views ---------- */
@@ -193,19 +215,19 @@
     const active = sortTrips(state.trips.filter(t => !t.archived));
     let h = '<div class="wrap">';
     if (!active.length) {
-      h += '<div class="empty"><div class="big">🧳</div><h3>No trips yet</h3><p>Start a trip from one or more packing templates, then tick things off as they go in the bag.</p>' +
-        '<button type="button" class="btn primary" data-act="new-trip">' + icon('plus') + 'New trip</button></div>';
+      h += '<div class="empty"><div class="big">🧳</div><h3>' + L('no_trips') + '</h3><p>' + L('no_trips_p') + '</p>' +
+        '<button type="button" class="btn primary" data-act="new-trip">' + icon('plus') + L('new_trip') + '</button></div>';
     } else {
-      h += '<h2 class="h">Current trips</h2><ul class="list">';
+      h += '<h2 class="h">' + L('current_trips') + '</h2><ul class="list">';
       for (const t of active) h += '<li>' + tripCard(t) + '</li>';
       h += '</ul>';
     }
     if (state.templates.length) {
-      h += '<h2 class="h">Quick start from a template</h2><div class="quick">' +
+      h += '<h2 class="h">' + L('quick_start') + '</h2><div class="quick">' +
         state.templates.map(t => '<button type="button" data-act="new-trip" data-tpl="' + esc(t.id) + '"><span aria-hidden="true">' + esc(t.icon || '🧳') + '</span>' + esc(t.name) + '</button>').join('') + '</div>';
     }
     h += privacyFooter() + '</div>';
-    if (active.length) h += '<button type="button" class="fab" data-act="new-trip">' + icon('plus') + 'New trip</button>';
+    if (active.length) h += '<button type="button" class="fab" data-act="new-trip">' + icon('plus') + L('new_trip') + '</button>';
     return h;
   }
 
@@ -214,35 +236,35 @@
     const home = t.phase === 'back';
     const done = p.total && p.done === p.total;
     return '<a class="card trip-card' + (home ? ' home' : '') + '" href="#/trip/' + esc(t.id) + '">' +
-      '<div class="top"><div class="grow"><p class="name">' + esc(t.name) + '</p><p class="meta">' + (esc(tripMeta(t)) || 'No dates') + '</p></div><span class="icons" aria-hidden="true">' + esc(tripIcons(t)) + '</span></div>' +
+      '<div class="top"><div class="grow"><p class="name">' + esc(t.name) + '</p><p class="meta">' + (esc(tripMeta(t)) || L('no_dates')) + '</p></div><span class="icons" aria-hidden="true">' + esc(tripIcons(t)) + '</span></div>' +
       '<div class="bar' + (home ? ' home' : '') + '"><i style="width:' + p.pct + '%"></i></div>' +
-      '<div class="foot"><span class="chip ' + (home ? 'home' : 'accent') + '">' + icon(home ? 'home' : 'plane') + (home ? 'Coming home' : 'Going') + '</span>' +
-      '<span>' + (done ? 'All packed' : p.done + ' of ' + p.total + ' packed') + '</span></div></a>';
+      '<div class="foot"><span class="chip ' + (home ? 'home' : 'accent') + '">' + icon(home ? 'home' : 'plane') + L(home ? 'coming_home' : 'going') + '</span>' +
+      '<span>' + (done ? L('all_packed') : L('x_of_y_packed', { d: p.done, t: p.total })) + '</span></div></a>';
   }
 
   function privacyFooter() {
-    return '<footer class="foot">Your lists are stored only on this device. <a href="#/settings">Back up</a></footer>';
+    return '<footer class="foot">' + L('privacy_footer') + ' <a href="#/settings">' + L('back_up') + '</a></footer>';
   }
 
   function viewTemplates() {
-    let h = '<div class="wrap"><h2 class="h">Packing templates</h2>';
+    let h = '<div class="wrap"><h2 class="h">' + L('packing_templates') + '</h2>';
     if (!state.templates.length) {
-      h += '<div class="empty"><div class="big">🗂️</div><h3>No templates</h3><p>Templates are reusable lists you start trips from.</p></div>';
+      h += '<div class="empty"><div class="big">🗂️</div><h3>' + L('no_templates') + '</h3><p>' + L('no_templates_p') + '</p></div>';
     } else {
       h += '<ul class="list">' + state.templates.map(t =>
         '<li><a class="card tpl-card" href="#/template/' + esc(t.id) + '"><span class="emo" aria-hidden="true">' + esc(t.icon || '🧳') + '</span>' +
         '<span class="grow"><p class="name">' + esc(t.name) + '</p><p class="meta">' + plural(t.sections.length, 'section') + ' · ' + plural(tplItemCount(t), 'item') + '</p></span>' + icon('right', 'chev') + '</a></li>').join('') + '</ul>';
     }
-    h += '<p class="hint" style="margin-top:14px">Quantities can scale with the trip: <code class="mono">n + 1</code> means nights plus one. See Settings for all the rules.</p>';
-    h += privacyFooter() + '</div><button type="button" class="fab" data-act="new-template">' + icon('plus') + 'New template</button>';
+    h += '<p class="hint" style="margin-top:14px">' + L('tpl_hint') + '</p>';
+    h += privacyFooter() + '</div><button type="button" class="fab" data-act="new-template">' + icon('plus') + L('new_template') + '</button>';
     return h;
   }
 
   function viewArchive() {
     const list = state.trips.filter(t => t.archived).sort((a, b) => (b.archivedAt || b.updatedAt || '').localeCompare(a.archivedAt || a.updatedAt || ''));
-    let h = '<div class="wrap"><h2 class="h">Past trips</h2>';
+    let h = '<div class="wrap"><h2 class="h">' + L('past_trips') + '</h2>';
     if (!list.length) {
-      h += '<div class="empty"><div class="big">🗄️</div><h3>Nothing archived yet</h3><p>When a trip is over, archive it from its menu. You can duplicate an archived trip to reuse the same list.</p></div>';
+      h += '<div class="empty"><div class="big">🗄️</div><h3>' + L('nothing_archived') + '</h3><p>' + L('nothing_archived_p') + '</p></div>';
     } else {
       h += '<ul class="list">' + list.map(t => '<li>' + tripCard(t) + '</li>').join('') + '</ul>';
     }
@@ -253,20 +275,23 @@
     const th = savedTheme();
     const n = state.trips.length; const tn = state.templates.length;
     let h = '<div class="wrap">';
-    h += '<h2 class="h">Your data</h2><div class="card privacy">' + icon('lock') + '<p><b>Everything stays on this device.</b> Trips and templates are saved in this browser only, with no account and no server. Clearing site data removes them, so export a backup now and then (and before switching phones).</p></div>';
+    h += '<h2 class="h">' + L('your_data') + '</h2><div class="card privacy">' + icon('lock') + '<p><b>' + L('privacy_title') + '</b> ' + L('privacy_body') + '</p></div>';
     h += '<div class="card set" style="margin-top:10px">' +
-      '<div class="line"><div class="txt"><b>Export backup</b><span>' + plural(tn, 'template') + ', ' + plural(n, 'trip') + ' as a JSON file</span></div><button type="button" class="btn" data-act="export">' + icon('download') + 'Export</button></div>' +
-      '<div class="line"><div class="txt"><b>Import backup</b><span>Preview first, then replace or add to what’s here</span></div><button type="button" class="btn" data-act="import">' + icon('upload') + 'Import</button></div>' +
-      '<div class="line"><div class="txt"><b>Starter templates</b><span>Bring back built-in templates you deleted</span></div><button type="button" class="btn" data-act="restore-starters">' + icon('restore') + 'Restore</button></div>' +
-      '<div class="line"><div class="txt"><b>Delete everything</b><span>Removes all trips and templates from this device</span></div><button type="button" class="btn danger" data-act="wipe">' + icon('trash') + 'Delete</button></div>' +
+      '<div class="line"><div class="txt"><b>' + L('export_backup') + '</b><span>' + L('export_sub', { a: plural(tn, 'template'), b: plural(n, 'trip') }) + '</span></div><button type="button" class="btn" data-act="export">' + icon('download') + L('export') + '</button></div>' +
+      '<div class="line"><div class="txt"><b>' + L('import_backup') + '</b><span>' + L('import_sub') + '</span></div><button type="button" class="btn" data-act="import">' + icon('upload') + L('import') + '</button></div>' +
+      '<div class="line"><div class="txt"><b>' + L('starters') + '</b><span>' + L('starters_sub') + '</span></div><button type="button" class="btn" data-act="restore-starters">' + icon('restore') + L('restore') + '</button></div>' +
+      '<div class="line"><div class="txt"><b>' + L('delete_all') + '</b><span>' + L('delete_all_sub') + '</span></div><button type="button" class="btn danger" data-act="wipe">' + icon('trash') + L('delete') + '</button></div>' +
       '</div>';
-    h += '<h2 class="h">Appearance</h2><div class="card set"><div class="line wrap"><div class="txt"><b>Theme</b><span>System follows your device setting</span></div>' +
-      '<div class="seg" role="group" aria-label="Theme">' + ['system', 'light', 'dark'].map(t => '<button type="button" data-act="set-theme" data-theme="' + t + '" aria-pressed="' + (th === t) + '">' + t[0].toUpperCase() + t.slice(1) + '</button>').join('') + '</div></div></div>';
-    h += '<h2 class="h">Quantity rules</h2><div class="card help"><p style="margin:0">Give a template item a number or a rule. Rules use <code>n</code> for nights and <code>d</code> for days (nights + 1), and always round up.</p><table>' +
-      [['2', 'Always 2'], ['n + 1', 'One per night, plus a spare'], ['n / 2', 'One for every two nights'], ['d', 'One per day'], ['max(2, n / 3)', 'At least 2, more on long trips'], ['min(n, 7)', 'One per night, at most 7']]
-        .map(([r, d]) => '<tr><td><code>' + esc(r) + '</code></td><td>' + esc(d) + '</td></tr>').join('') +
-      '</table><p class="hint">When adding an item you can type <code>Socks x3</code> or <code>Underwear x n+1</code>.</p></div>';
-    h += '<footer class="foot">Trip Checklist · works offline · <a href="https://github.com/afonsobranco/trip-checklist" rel="noopener">Source</a> · <a href="https://afonsobranco.github.io/">More tools</a></footer>';
+    const lg = savedLang();
+    h += '<h2 class="h">' + L('appearance') + '</h2><div class="card set"><div class="line wrap"><div class="txt"><b>' + L('theme') + '</b><span>' + L('theme_sub') + '</span></div>' +
+      '<div class="seg" role="group" aria-label="' + esc(L('theme')) + '">' + ['system', 'light', 'dark'].map(t => '<button type="button" data-act="set-theme" data-theme="' + t + '" aria-pressed="' + (th === t) + '">' + L('th_' + t) + '</button>').join('') + '</div></div>' +
+      '<div class="line wrap"><div class="txt"><b>' + L('language') + (I18N.getLang() === 'pt' ? ' · Language' : ' · Idioma') + '</b><span>' + L('language_sub') + '</span></div>' +
+      '<div class="seg" role="group" aria-label="' + esc(L('language')) + '">' + [['auto', L('lang_auto')], ['en', 'English'], ['pt', 'Português']].map(([v, label]) => '<button type="button" data-act="set-lang" data-lang="' + v + '"' + (v === 'auto' ? '' : ' lang="' + (v === 'pt' ? 'pt-PT' : 'en') + '"') + ' aria-pressed="' + (lg === v) + '">' + esc(label) + '</button>').join('') + '</div></div></div>';
+    h += '<h2 class="h">' + L('qty_rules') + '</h2><div class="card help"><p style="margin:0">' + L('qty_rules_p') + '</p><table>' +
+      [['2', 'r_always2'], ['n + 1', 'r_n1'], ['n / 2', 'r_n2'], ['d', 'r_d'], ['max(2, n / 3)', 'r_max'], ['min(n, 7)', 'r_min']]
+        .map(([r, d]) => '<tr><td><code>' + esc(r) + '</code></td><td>' + esc(L(d)) + '</td></tr>').join('') +
+      '</table><p class="hint">' + L('qty_type_hint') + '</p></div>';
+    h += '<footer class="foot">Trip Checklist · ' + L('footer_offline') + ' · <a href="https://github.com/afonsobranco/trip-checklist" rel="noopener">' + L('source') + '</a> · <a href="https://afonsobranco.github.io/">' + L('more_tools') + '</a></footer>';
     return h + '</div>';
   }
 
@@ -284,22 +309,22 @@
 
     let h = '<div class="wrap' + (home ? ' home' : '') + '">';
     if (trip.archived) {
-      h += '<div class="banner">' + icon('archive') + '<span class="grow">This trip is archived.</span>' +
-        '<button type="button" class="btn" data-act="unarchive">Restore</button><button type="button" class="btn primary" data-act="duplicate">' + icon('copy') + 'Duplicate</button></div>';
+      h += '<div class="banner">' + icon('archive') + '<span class="grow">' + L('archived_banner') + '</span>' +
+        '<button type="button" class="btn" data-act="unarchive">' + L('restore') + '</button><button type="button" class="btn primary" data-act="duplicate">' + icon('copy') + L('duplicate') + '</button></div>';
     }
     h += '<div class="card summary">' +
-      '<button type="button" class="when" data-act="edit-trip">' + icon('calendar') + '<span>' + (esc(tripMeta(trip)) || 'Add dates') + '</span>' + icon('pencil') + '</button>' +
-      '<div class="prog"><b>' + p.done + '</b><span class="muted">of ' + plural(p.total, 'item') + ' ' + (home ? 'packed to come home' : 'packed') + '</span><span class="pct">' + p.pct + '%</span></div>' +
+      '<button type="button" class="when" data-act="edit-trip">' + icon('calendar') + '<span>' + (esc(tripMeta(trip)) || L('add_dates')) + '</span>' + icon('pencil') + '</button>' +
+      '<div class="prog"><b>' + p.done + '</b><span class="muted">' + L(home ? 'of_items_home' : 'of_items_packed', { items: plural(p.total, 'item') }) + '</span><span class="pct">' + p.pct + '%</span></div>' +
       '<div class="bar' + (p.total && p.done === p.total ? ' done' : '') + '"><i style="width:' + p.pct + '%"></i></div>' +
-      '<div class="seg" role="group" aria-label="Packing pass">' +
-      '<button type="button" data-act="phase" data-phase="out" aria-pressed="' + !home + '">' + icon('plane') + 'Going</button>' +
-      '<button type="button" data-act="phase" data-phase="back" aria-pressed="' + home + '">' + icon('home') + 'Coming home</button></div>';
-    if (needsNights) h += '<div class="note">' + icon('info') + '<span>Some quantities depend on the number of nights. <button type="button" class="linkish" data-act="edit-trip">Add dates or nights</button></span></div>';
-    if (home && p.done < p.total) h += '<div class="note">' + icon('home') + '<span>Packing to come home: ticks start fresh, the list stays the same.' + (scoped ? ' Only what you packed on the way out is listed.' : '') + '</span></div>';
+      '<div class="seg" role="group" aria-label="' + esc(L('packing_pass')) + '">' +
+      '<button type="button" data-act="phase" data-phase="out" aria-pressed="' + !home + '">' + icon('plane') + L('going') + '</button>' +
+      '<button type="button" data-act="phase" data-phase="back" aria-pressed="' + home + '">' + icon('home') + L('coming_home') + '</button></div>';
+    if (needsNights) h += '<div class="note">' + icon('info') + '<span>' + L('needs_nights') + ' <button type="button" class="linkish" data-act="edit-trip">' + L('add_dates_nights') + '</button></span></div>';
+    if (home && p.done < p.total) h += '<div class="note">' + icon('home') + '<span>' + L('home_note') + (scoped ? L('home_note_scoped') : '') + '</span></div>';
     if (p.total && p.done === p.total) {
       h += home
-        ? '<div class="note good">' + icon('check') + '<span>Nothing left behind. Have a good trip home!<br><button type="button" class="btn" data-act="save-back">' + icon('save') + 'Save changes to template</button> <button type="button" class="btn" data-act="archive">' + icon('archive') + 'Archive trip</button></span></div>'
-        : '<div class="note good">' + icon('check') + '<span>All packed. When it’s time to leave, switch to <b>Coming home</b>.</span></div>';
+        ? '<div class="note good">' + icon('check') + '<span>' + L('home_done') + '<br><button type="button" class="btn" data-act="save-back">' + icon('save') + L('save_to_tpl') + '</button> <button type="button" class="btn" data-act="archive">' + icon('archive') + L('archive_trip') + '</button></span></div>'
+        : '<div class="note good">' + icon('check') + '<span>' + L('out_done') + '</span></div>';
     }
     h += '</div>';
 
@@ -312,9 +337,9 @@
       if (!edit && !visible.length && (trip.archived || (home && scoped))) return;
       h += '<section class="sec' + (edit ? ' edit' : '') + '" data-sid="' + esc(s.id) + '">';
       if (edit) {
-        h += '<div class="sec-head"><button type="button" class="handle" data-drag="section" id="h-' + esc(s.id) + '" aria-label="Move section ' + esc(s.name) + ' (drag, or use arrow keys)">' + icon('grip') + '</button>' +
-          '<input class="in-sec" value="' + esc(s.name) + '" aria-label="Section name" data-field="sec-name" maxlength="120">' +
-          '<button type="button" class="icon-btn danger" data-act="del-sec" aria-label="Delete section ' + esc(s.name) + '">' + icon('trash') + '</button></div>';
+        h += '<div class="sec-head"><button type="button" class="handle" data-drag="section" id="h-' + esc(s.id) + '" aria-label="' + esc(L('move_section', { name: s.name })) + '">' + icon('grip') + '</button>' +
+          '<input class="in-sec" value="' + esc(s.name) + '" aria-label="' + esc(L('section_name')) + '" data-field="sec-name" maxlength="120">' +
+          '<button type="button" class="icon-btn danger" data-act="del-sec" aria-label="' + esc(L('delete_section', { name: s.name })) + '">' + icon('trash') + '</button></div>';
       } else {
         const full = sp.total && sp.done === sp.total;
         h += '<h2 class="sec-head"><button type="button" class="sec-toggle" data-act="collapse" aria-expanded="' + !collapsed + '" aria-controls="items-' + esc(s.id) + '">' + icon('chev') +
@@ -323,7 +348,7 @@
       }
       if (!collapsed) {
         h += '<ul class="items" id="items-' + esc(s.id) + '">' + shown.map(it => edit ? editRow(it, nights) : packRow(trip, it, k, nights)).join('') + '</ul>';
-        if (!edit && hide && shown.length === 0 && visible.length) h += '<div class="all-packed">All ' + visible.length + ' packed ✓</div>';
+        if (!edit && hide && shown.length === 0 && visible.length) h += '<div class="all-packed">' + L('all_n_packed', { n: visible.length }) + '</div>';
         if (!trip.archived) h += addArea(s, edit);
       }
       h += '</section>';
@@ -331,20 +356,21 @@
     h += '</div>';
     if (home && scoped) {
       const hidden = p.hidden;
-      if (hidden) h += '<p class="hint" style="text-align:center;margin-top:16px">' + plural(hidden, 'item') + ' you didn’t pack on the way out ' + (ui.showAllBack ? 'shown, not counted.' : (hidden === 1 ? 'is' : 'are') + ' hidden.') +
-        ' <button type="button" class="linkish" data-act="toggle-all-back">' + (ui.showAllBack ? 'Hide them' : 'Show them') + '</button></p>';
+      if (hidden) h += '<p class="hint" style="text-align:center;margin-top:16px">' + L(ui.showAllBack ? 'hidden_back_shown' : 'hidden_back_hidden', { items: plural(hidden, 'item') }) +
+        ' <button type="button" class="linkish" data-act="toggle-all-back">' + L(ui.showAllBack ? 'hide_them' : 'show_them') + '</button></p>';
     }
-    if (!trip.archived && edit) h += '<div style="margin-top:16px"><button type="button" class="btn block" data-act="add-sec">' + icon('plus') + 'Add section</button></div>';
-    if (!trip.sections.length && !edit) h += '<div class="empty"><p>This list is empty.</p><button type="button" class="btn" data-act="edit-mode">' + icon('pencil') + 'Add sections</button></div>';
+    if (!trip.archived && edit) h += '<div style="margin-top:16px"><button type="button" class="btn block" data-act="add-sec">' + icon('plus') + L('add_section') + '</button></div>';
+    if (!trip.sections.length && !edit) h += '<div class="empty"><p>' + L('list_empty') + '</p><button type="button" class="btn" data-act="edit-mode">' + icon('pencil') + L('add_sections') + '</button></div>';
     h += '</div>';
 
     // bottom action bar
     h += '<div class="actionbar"><div class="wrap">' +
       (edit
-        ? '<button type="button" class="btn primary" data-act="edit-mode">' + icon('check') + '<span class="lbl">Done editing</span></button>'
-        : '<button type="button" class="btn" data-act="hide-packed" aria-pressed="' + hide + '">' + icon(hide ? 'eyeoff' : 'eye') + '<span class="lbl">' + (hide ? 'Show packed' : 'Hide packed') + '</span></button>' +
-          (trip.archived ? '' : '<button type="button" class="btn" data-act="edit-mode" aria-pressed="false">' + icon('pencil') + '<span class="lbl">Edit</span></button>') +
-          '<button type="button" class="btn" data-act="share">' + icon('share') + '<span class="lbl">Share</span></button>') +
+        ? '<button type="button" class="btn primary" data-act="edit-mode">' + icon('check') + '<span class="lbl">' + L('done_editing') + '</span></button>'
+        : '<button type="button" class="btn" data-act="hide-packed" aria-pressed="' + hide + '" aria-label="' + esc(L(hide ? 'show_packed' : 'hide_packed')) + '">' + icon(hide ? 'eyeoff' : 'eye') +
+            '<span class="lbl lbl-l">' + L(hide ? 'show_packed' : 'hide_packed') + '</span><span class="lbl lbl-s">' + L(hide ? 'show_packed_short' : 'hide_packed_short') + '</span></button>' +
+          (trip.archived ? '' : '<button type="button" class="btn" data-act="edit-mode" aria-pressed="false">' + icon('pencil') + '<span class="lbl">' + L('edit') + '</span></button>') +
+          '<button type="button" class="btn" data-act="share">' + icon('share') + '<span class="lbl">' + L('share') + '</span></button>') +
       '</div></div>';
     return h;
   }
@@ -352,13 +378,13 @@
   function qtyBadge(rule, nights) {
     const r = TC.evalQty(rule, nights);
     if (r.qty != null && (r.qty !== 1 || r.usesNights)) return '<span class="qty" aria-hidden="true">×' + r.qty + '</span>';
-    if (r.needsNights) return '<span class="qty unknown" title="Add nights to work this out">' + esc(TC.tidyRule(rule)) + '</span>';
+    if (r.needsNights) return '<span class="qty unknown" title="' + esc(L('qty_unknown_title')) + '">' + esc(TC.tidyRule(rule)) + '</span>';
     return '';
   }
 
   function qtyText(rule, nights) {
     const r = TC.evalQty(rule, nights);
-    return r.qty != null && (r.qty !== 1 || r.usesNights) ? r.qty + ' needed' : '';
+    return r.qty != null && (r.qty !== 1 || r.usesNights) ? L('qty_needed', { n: r.qty }) : '';
   }
 
   function packRow(trip, it, k, nights) {
@@ -368,46 +394,46 @@
     return '<li class="item' + (done ? ' done' : '') + (out ? ' out-of-scope' : '') + (ui.flash === it.id ? ' flash' : '') + '" data-id="' + esc(it.id) + '">' +
       '<label class="check" data-longpress>' +
       '<input type="checkbox" class="tick" id="cb-' + esc(it.id) + '" data-act="tick" aria-label="' + esc(it.name + (qtyText(it.qty, nights) ? ', ' + qtyText(it.qty, nights) : '')) + '"' + (done ? ' checked' : '') + (trip.archived ? ' disabled' : '') + '>' +
-      '<span class="nm">' + esc(it.name) + '</span>' + (oneOff ? '<span class="tag" title="Added just for this trip">trip</span>' : '') + qtyBadge(it.qty, nights) + '</label></li>';
+      '<span class="nm">' + esc(it.name) + '</span>' + (oneOff ? '<span class="tag" title="' + esc(L('added_for_trip')) + '">' + L('tag_trip') + '</span>' : '') + qtyBadge(it.qty, nights) + '</label></li>';
   }
 
   function editRow(it, nights) {
     const r = TC.evalQty(it.qty, nights);
-    const title = r.error ? r.error : (r.qty != null ? '= ' + r.qty : (r.needsNights ? 'Needs nights' : ''));
+    const title = r.error ? r.error : (r.qty != null ? '= ' + r.qty : (r.needsNights ? L('needs_nights_short') : ''));
     return '<li class="item edit" data-id="' + esc(it.id) + '">' +
-      '<button type="button" class="handle" data-drag="item" data-act="item-menu" id="h-' + esc(it.id) + '" aria-label="Move ' + esc(it.name) + ' (drag, use arrow keys, or press for options)">' + icon('grip') + '</button>' +
-      '<input class="in-name" value="' + esc(it.name) + '" aria-label="Item name" data-field="name" maxlength="120">' +
-      '<input class="in-qty' + (r.error ? ' bad' : '') + '" value="' + esc(it.qty) + '" aria-label="Quantity or rule for ' + esc(it.name) + '" placeholder="1" data-field="qty" maxlength="120" title="' + esc(title) + '" autocapitalize="off" autocomplete="off" spellcheck="false">' +
-      '<button type="button" class="icon-btn danger" data-act="del-item" aria-label="Delete ' + esc(it.name) + '">' + icon('trash') + '</button></li>';
+      '<button type="button" class="handle" data-drag="item" data-act="item-menu" id="h-' + esc(it.id) + '" aria-label="' + esc(L('move_item', { name: it.name })) + '">' + icon('grip') + '</button>' +
+      '<input class="in-name" value="' + esc(it.name) + '" aria-label="' + esc(L('item_name')) + '" data-field="name" maxlength="120">' +
+      '<input class="in-qty' + (r.error ? ' bad' : '') + '" value="' + esc(it.qty) + '" aria-label="' + esc(L('qty_for', { name: it.name })) + '" placeholder="1" data-field="qty" maxlength="120" title="' + esc(title) + '" autocapitalize="off" autocomplete="off" spellcheck="false">' +
+      '<button type="button" class="icon-btn danger" data-act="del-item" aria-label="' + esc(L('delete_x', { name: it.name })) + '">' + icon('trash') + '</button></li>';
   }
 
   function addArea(s, edit) {
     if (ui.addingIn === s.id) {
       return '<form class="add-form" data-act="add-item" data-sid="' + esc(s.id) + '">' +
-        '<input class="input" name="item" id="add-' + esc(s.id) + '" placeholder="Add to ' + esc(s.name) + ' (e.g. Socks x3)" aria-label="New item in ' + esc(s.name) + '" autocomplete="off" enterkeyhint="done">' +
-        '<button type="submit" class="btn primary" aria-label="Add">' + icon('plus') + '</button></form>';
+        '<input class="input" name="item" id="add-' + esc(s.id) + '" placeholder="' + esc(L('add_to', { name: s.name })) + '" aria-label="' + esc(L('new_item_in', { name: s.name })) + '" autocomplete="off" enterkeyhint="done">' +
+        '<button type="submit" class="btn primary" aria-label="' + esc(L('add')) + '">' + icon('plus') + '</button></form>';
     }
-    return '<button type="button" class="add-btn" data-act="adding" data-sid="' + esc(s.id) + '">' + icon('plus') + 'Add item' + (edit ? '' : '') + '</button>';
+    return '<button type="button" class="add-btn" data-act="adding" data-sid="' + esc(s.id) + '">' + icon('plus') + L('add_item') + '</button>';
   }
 
   /* ----- template editor ----- */
   function viewTemplate(tpl) {
     let h = '<div class="wrap">';
-    h += '<div class="tpl-head"><label class="field"><span>Icon</span><input class="input emo" value="' + esc(tpl.icon || '') + '" data-field="tpl-icon" maxlength="8" aria-label="Template icon (an emoji)"></label>' +
-      '<label class="field"><span>Template name</span><input class="input" value="' + esc(tpl.name) + '" data-field="tpl-name" maxlength="120"></label></div>';
-    h += '<p class="hint">Changes save as you go. Quantities: a number, or a rule like <code class="mono">n + 1</code> (nights + 1).</p>';
+    h += '<div class="tpl-head"><label class="field"><span>' + L('icon') + '</span><input class="input emo" value="' + esc(tpl.icon || '') + '" data-field="tpl-icon" maxlength="8" aria-label="' + esc(L('icon_label')) + '"></label>' +
+      '<label class="field"><span>' + L('template_name') + '</span><input class="input" value="' + esc(tpl.name) + '" data-field="tpl-name" maxlength="120"></label></div>';
+    h += '<p class="hint">' + L('tpl_edit_hint') + '</p>';
     h += '<div id="sections">';
     for (const s of tpl.sections) {
       h += '<section class="sec edit" data-sid="' + esc(s.id) + '"><div class="sec-head">' +
-        '<button type="button" class="handle" data-drag="section" id="h-' + esc(s.id) + '" aria-label="Move section ' + esc(s.name) + ' (drag, or use arrow keys)">' + icon('grip') + '</button>' +
-        '<input class="in-sec" value="' + esc(s.name) + '" aria-label="Section name" data-field="sec-name" maxlength="120">' +
-        '<button type="button" class="icon-btn danger" data-act="del-sec" aria-label="Delete section ' + esc(s.name) + '">' + icon('trash') + '</button></div>' +
+        '<button type="button" class="handle" data-drag="section" id="h-' + esc(s.id) + '" aria-label="' + esc(L('move_section', { name: s.name })) + '">' + icon('grip') + '</button>' +
+        '<input class="in-sec" value="' + esc(s.name) + '" aria-label="' + esc(L('section_name')) + '" data-field="sec-name" maxlength="120">' +
+        '<button type="button" class="icon-btn danger" data-act="del-sec" aria-label="' + esc(L('delete_section', { name: s.name })) + '">' + icon('trash') + '</button></div>' +
         '<ul class="items">' + s.items.map(it => editRow(it, 7)).join('') + '</ul>' + addArea(s, true) + '</section>';
     }
-    h += '</div><div style="margin-top:16px"><button type="button" class="btn block" data-act="add-sec">' + icon('plus') + 'Add section</button></div>';
+    h += '</div><div style="margin-top:16px"><button type="button" class="btn block" data-act="add-sec">' + icon('plus') + L('add_section') + '</button></div>';
     h += '</div><div class="actionbar"><div class="wrap">' +
-      '<button type="button" class="btn primary" data-act="new-trip" data-tpl="' + esc(tpl.id) + '">' + icon('suitcase') + '<span class="lbl">Start a trip</span></button>' +
-      '<button type="button" class="btn" data-act="share">' + icon('share') + '<span class="lbl">Share</span></button></div></div>';
+      '<button type="button" class="btn primary" data-act="new-trip" data-tpl="' + esc(tpl.id) + '">' + icon('suitcase') + '<span class="lbl">' + L('start_a_trip') + '</span></button>' +
+      '<button type="button" class="btn" data-act="share">' + icon('share') + '<span class="lbl">' + L('share') + '</span></button></div></div>';
     return h;
   }
 
@@ -428,18 +454,18 @@
       if (!trip) { location.replace('#/'); return; }
       detail = true;
       document.title = trip.name + ' · Trip Checklist';
-      renderTopbar(r, '<a class="icon-btn" href="' + (trip.archived ? '#/archive' : '#/') + '" aria-label="Back to ' + (trip.archived ? 'archive' : 'trips') + '">' + icon('back') + '</a>' +
+      renderTopbar(r, '<a class="icon-btn" href="' + (trip.archived ? '#/archive' : '#/') + '" aria-label="' + esc(L(trip.archived ? 'back_to_archive' : 'back_to_trips')) + '">' + icon('back') + '</a>' +
         '<h1 class="title">' + esc(trip.name) + '</h1>' + themeBtn() +
-        '<button type="button" class="icon-btn" data-act="trip-menu" aria-label="Trip options" aria-haspopup="dialog">' + icon('more') + '</button>');
+        '<button type="button" class="icon-btn" data-act="trip-menu" aria-label="' + esc(L('trip_options')) + '" aria-haspopup="dialog">' + icon('more') + '</button>');
       html = viewTrip(trip);
     } else if (r.view === 'template') {
       const tpl = findTpl(r.id);
       if (!tpl) { location.replace('#/templates'); return; }
       detail = true;
-      document.title = tpl.name + ' template · Trip Checklist';
-      renderTopbar(r, '<a class="icon-btn" href="#/templates" aria-label="Back to templates">' + icon('back') + '</a>' +
+      document.title = L('template_title', { name: tpl.name }) + ' · Trip Checklist';
+      renderTopbar(r, '<a class="icon-btn" href="#/templates" aria-label="' + esc(L('back_to_templates')) + '">' + icon('back') + '</a>' +
         '<h1 class="title">' + esc((tpl.icon ? tpl.icon + ' ' : '') + tpl.name) + '</h1>' + themeBtn() +
-        '<button type="button" class="icon-btn" data-act="tpl-menu" aria-label="Template options" aria-haspopup="dialog">' + icon('more') + '</button>');
+        '<button type="button" class="icon-btn" data-act="tpl-menu" aria-label="' + esc(L('template_options')) + '" aria-haspopup="dialog">' + icon('more') + '</button>');
       html = viewTemplate(tpl);
     } else {
       document.title = 'Trip Checklist';
@@ -511,9 +537,10 @@
     switch (act) {
       case 'theme': setTheme(effectiveTheme() === 'dark' ? 'light' : 'dark'); break;
       case 'set-theme': setTheme(el.dataset.theme); break;
+      case 'set-lang': setLanguage(el.dataset.lang); break;
       case 'new-trip': newTripSheet(el.dataset.tpl ? [el.dataset.tpl] : []); break;
       case 'new-template': {
-        const tpl = { id: TC.uid('tpl'), name: 'New template', icon: '🧳', sections: [{ id: TC.uid('ts'), name: 'Clothes', items: [] }], updatedAt: new Date().toISOString() };
+        const tpl = { id: TC.uid('tpl'), name: L('new_template_name'), icon: '🧳', sections: [{ id: TC.uid('ts'), name: L('clothes'), items: [] }], updatedAt: new Date().toISOString() };
         state.templates.push(tpl); save();
         go('#/template/' + tpl.id, () => { ui.addingIn = tpl.sections[0].id; });
         break;
@@ -526,14 +553,14 @@
       case 'adding': ui.addingIn = secEl.dataset.sid; render(); { const inp = document.getElementById('add-' + ui.addingIn); if (inp) inp.focus(); } break;
       case 'del-item': if (c && itemEl) {
         const loc = locate(c.obj, itemEl.dataset.id);
-        commit(() => { loc.sec.items.splice(loc.ii, 1); touch(c.obj); }, 'Deleted “' + loc.item.name + '”');
+        commit(() => { loc.sec.items.splice(loc.ii, 1); touch(c.obj); }, L('deleted_x', { name: loc.item.name }));
       } break;
       case 'del-sec': if (c && secEl) {
         const i = c.obj.sections.findIndex(s => s.id === secEl.dataset.sid); const s = c.obj.sections[i];
-        commit(() => { c.obj.sections.splice(i, 1); touch(c.obj); }, 'Deleted section “' + s.name + '”' + (s.items.length ? ' (' + plural(s.items.length, 'item') + ')' : ''));
+        commit(() => { c.obj.sections.splice(i, 1); touch(c.obj); }, s.items.length ? L('deleted_section_items', { name: s.name, items: plural(s.items.length, 'item') }) : L('deleted_section', { name: s.name }));
       } break;
       case 'add-sec': if (c) {
-        const sec = c.kind === 'trip' ? { id: TC.uid('s'), name: 'New section', srcs: [], items: [] } : { id: TC.uid('ts'), name: 'New section', items: [] };
+        const sec = c.kind === 'trip' ? { id: TC.uid('s'), name: L('new_section'), srcs: [], items: [] } : { id: TC.uid('ts'), name: L('new_section'), items: [] };
         commit(() => { c.obj.sections.push(sec); touch(c.obj); });
         const inp = $('[data-sid="' + sec.id + '"] .in-sec'); if (inp) { inp.focus(); inp.select(); }
       } break;
@@ -544,7 +571,7 @@
       case 'share': if (c) shareSheet(c); break;
       case 'save-back': if (c) saveBackSheet(c.obj); break;
       case 'archive': if (c) archiveTrip(c.obj); break;
-      case 'unarchive': if (c) commit(() => { c.obj.archived = false; delete c.obj.archivedAt; touch(c.obj); }, 'Restored to current trips'); break;
+      case 'unarchive': if (c) commit(() => { c.obj.archived = false; delete c.obj.archivedAt; touch(c.obj); }, L('restored_current')); break;
       case 'duplicate': if (c) duplicate(c.obj); break;
       case 'export': exportBackup(); break;
       case 'import': $('#import-file').click(); break;
@@ -564,7 +591,7 @@
       loc.item[k] = el.checked; touch(c.obj);
       save(); render();
       const p = TC.progress(c.obj);
-      if (el.checked && p.total && p.done === p.total) toast(c.obj.phase === 'back' ? 'Everything packed to come home' : 'All packed!');
+      if (el.checked && p.total && p.done === p.total) toast(L(c.obj.phase === 'back' ? 'home_all_packed' : 'all_packed_bang'));
       return;
     }
     const field = el.dataset.field;
@@ -586,10 +613,10 @@
         loc.item.qty = raw && !/^\d+$/.test(raw) ? TC.tidyRule(raw) : raw; touch(c.obj); save();
         el.value = loc.item.qty; el.classList.remove('bad');
         const r = TC.evalQty(loc.item.qty, c.kind === 'trip' ? TC.tripNights(c.obj) : 7);
-        el.title = r.qty != null ? '= ' + r.qty : (r.needsNights ? 'Needs nights' : '');
+        el.title = r.qty != null ? '= ' + r.qty : (r.needsNights ? L('needs_nights_short') : '');
       } else {
-        el.classList.add('bad'); el.title = TC.evalQty(raw, 1).error || 'Not a valid rule';
-        toast('“' + raw + '” isn’t a valid quantity. Try 2, n + 1 or n / 2.');
+        el.classList.add('bad'); el.title = TC.evalQty(raw, 1).error || L('not_valid_rule');
+        toast(L('bad_qty_toast', { q: raw }));
       }
     }
   });
@@ -763,9 +790,9 @@
   function datesFields(trip) {
     const n = trip && Number.isFinite(trip.nights) ? trip.nights : '';
     return '<div class="grid3" style="margin-top:12px">' +
-      '<label class="field"><span>From</span><input class="input" type="date" name="start" value="' + esc(trip ? trip.start : '') + '"></label>' +
-      '<label class="field"><span>To</span><input class="input" type="date" name="end" value="' + esc(trip ? trip.end : '') + '"></label>' +
-      '<label class="field"><span>Nights</span><input class="input" type="number" name="nights" min="0" max="365" inputmode="numeric" value="' + esc(n) + '" placeholder="auto"></label></div>' +
+      '<label class="field"><span>' + L('date_from') + '</span><input class="input" type="date" name="start" value="' + esc(trip ? trip.start : '') + '"></label>' +
+      '<label class="field"><span>' + L('date_to') + '</span><input class="input" type="date" name="end" value="' + esc(trip ? trip.end : '') + '"></label>' +
+      '<label class="field"><span>' + L('nights') + '</span><input class="input" type="number" name="nights" min="0" max="365" inputmode="numeric" value="' + esc(n) + '" placeholder="' + esc(L('auto')) + '"></label></div>' +
       '<p class="hint" data-nights-hint></p>';
   }
   function wireDates(root, initialManual) {
@@ -773,9 +800,9 @@
     let manual = !!initialManual;
     const upd = () => {
       const auto = TC.nightsBetween(start.value, end.value);
-      if (start.value && end.value && auto == null) { hint.innerHTML = '<span class="err">The end date is before the start date.</span>'; return; }
+      if (start.value && end.value && auto == null) { hint.innerHTML = '<span class="err">' + L('end_before_start') + '</span>'; return; }
       if (!manual) nights.value = auto == null ? '' : auto;
-      hint.textContent = manual && nights.value !== '' ? 'Quantities use ' + plural(+nights.value, 'night') + '.' : (auto != null ? 'Quantities scale to ' + plural(auto, 'night') + '.' : 'Add dates or nights to scale quantities like “n + 1”.');
+      hint.textContent = manual && nights.value !== '' ? L('qty_use', { nights: plural(+nights.value, 'night') }) : (auto != null ? L('qty_scale', { nights: plural(auto, 'night') }) : L('qty_add_dates'));
     };
     nights.addEventListener('input', () => { manual = nights.value !== ''; upd(); });
     start.addEventListener('change', () => { if (start.value && (!end.value || end.value < start.value)) end.min = start.value; upd(); });
@@ -793,13 +820,13 @@
 
   function newTripSheet(preselect) {
     openSheet({
-      title: 'New trip',
-      body: '<form id="nt" novalidate><label class="field"><span>Trip name</span><input class="input" name="name" autocomplete="off" placeholder="e.g. Algarve with friends"></label>' +
+      title: L('new_trip'),
+      body: '<form id="nt" novalidate><label class="field"><span>' + L('trip_name') + '</span><input class="input" name="name" autocomplete="off" placeholder="' + esc(L('trip_name_ph')) + '"></label>' +
         datesFields(null) +
-        '<h3 class="h" style="margin:18px 2px 8px;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Pack from templates</h3>' +
-        (state.templates.length ? tplPickList(preselect) : '<p class="muted">No templates yet. The trip will start empty.</p>') +
+        '<h3 class="h" style="margin:18px 2px 8px;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">' + L('pack_from') + '</h3>' +
+        (state.templates.length ? tplPickList(preselect) : '<p class="muted">' + L('no_templates_yet') + '</p>') +
         '<p class="hint" id="nt-sum"></p></form>',
-      foot: '<button type="button" class="btn" data-close>Cancel</button><button type="submit" form="nt" class="btn primary">' + icon('suitcase') + 'Start packing</button>',
+      foot: '<button type="button" class="btn" data-close>' + L('cancel') + '</button><button type="submit" form="nt" class="btn primary">' + icon('suitcase') + L('start_packing') + '</button>',
       onMount(root) {
         const form = $('#nt', root);
         wireDates(form);
@@ -811,9 +838,9 @@
           const count = secs.reduce((n, s) => n + s.items.length, 0);
           const raw = tpls.reduce((n, t) => n + tplItemCount(t), 0);
           $('#nt-sum', root).textContent = tpls.length
-            ? plural(count, 'item') + ' in ' + plural(secs.length, 'section') + (raw > count ? ' (' + (raw - count) + ' duplicates merged)' : '')
-            : 'Pick one or more templates, or start with an empty list.';
-          name.placeholder = tpls.length ? tpls.map(t => t.name).join(' + ') : 'e.g. Algarve with friends';
+            ? L('merge_sum', { items: plural(count, 'item'), sections: plural(secs.length, 'section') }) + (raw > count ? L('merge_dups', { dups: plural(raw - count, 'duplicate') }) : '')
+            : L('pick_templates');
+          name.placeholder = tpls.length ? tpls.map(t => t.name).join(' + ') : L('trip_name_ph');
         };
         form.addEventListener('change', sum); sum();
         form.addEventListener('submit', e => {
@@ -833,9 +860,9 @@
 
   function tripDetailsSheet(trip) {
     openSheet({
-      title: 'Trip details',
-      body: '<form id="td" novalidate><label class="field"><span>Trip name</span><input class="input" name="name" value="' + esc(trip.name) + '" autocomplete="off" maxlength="120"></label>' + datesFields(trip) + '</form>',
-      foot: '<button type="button" class="btn" data-close>Cancel</button><button type="submit" form="td" class="btn primary">Save</button>',
+      title: L('trip_details'),
+      body: '<form id="td" novalidate><label class="field"><span>' + L('trip_name') + '</span><input class="input" name="name" value="' + esc(trip.name) + '" autocomplete="off" maxlength="120"></label>' + datesFields(trip) + '</form>',
+      foot: '<button type="button" class="btn" data-close>' + L('cancel') + '</button><button type="submit" form="td" class="btn primary">' + L('save') + '</button>',
       onMount(root) {
         const form = $('#td', root);
         wireDates(form, Number.isFinite(trip.nights));
@@ -858,15 +885,15 @@
     const k = TC.tickKey(trip.phase);
     const ticks = trip.sections.reduce((n, s) => n + s.items.filter(it => it[k]).length, 0);
     const items = [
-      menuItem('details', 'calendar', 'Name, dates and nights'),
-      trip.archived ? '' : menuItem('add-tpl', 'layers', 'Add items from a template', 'Merged in without duplicates'),
-      trip.archived ? '' : menuItem('reset', 'reset', 'Reset ticks', ticks ? 'Untick ' + plural(ticks, 'item') + (trip.phase === 'back' ? ' for coming home' : ' for going') : 'Nothing ticked yet'),
-      menuItem('save-back', 'save', 'Save changes to template', 'So the next trip starts with this list'),
-      menuItem('share', 'share', 'Share as text'),
+      menuItem('details', 'calendar', L('m_details')),
+      trip.archived ? '' : menuItem('add-tpl', 'layers', L('m_add_tpl'), L('m_add_tpl_sub')),
+      trip.archived ? '' : menuItem('reset', 'reset', L('m_reset'), ticks ? L(trip.phase === 'back' ? 'm_reset_home' : 'm_reset_going', { items: plural(ticks, 'item') }) : L('m_nothing_ticked')),
+      menuItem('save-back', 'save', L('save_to_tpl'), L('m_save_back_sub')),
+      menuItem('share', 'share', L('m_share')),
       '<hr>',
-      trip.archived ? menuItem('unarchive', 'restore', 'Restore to current trips') : menuItem('archive', 'archive', 'Archive trip', 'Keep it under Archive'),
-      menuItem('duplicate', 'copy', 'Duplicate trip', 'Same list, nothing ticked'),
-      menuItem('delete', 'trash', 'Delete trip', '', true),
+      trip.archived ? menuItem('unarchive', 'restore', L('m_restore')) : menuItem('archive', 'archive', L('archive_trip'), L('m_archive_sub')),
+      menuItem('duplicate', 'copy', L('m_duplicate'), L('m_duplicate_sub')),
+      menuItem('delete', 'trash', L('m_delete'), '', true),
     ].join('');
     openSheet({
       title: trip.name, body: '<ul class="menu">' + items + '</ul>',
@@ -877,15 +904,15 @@
           closeSheet();
           if (m === 'details') tripDetailsSheet(trip);
           else if (m === 'add-tpl') addTemplateSheet(trip);
-          else if (m === 'reset') { if (ticks) commit(() => { for (const s of trip.sections) for (const it of s.items) it[k] = false; touch(trip); }, 'Unticked ' + plural(ticks, 'item')); }
+          else if (m === 'reset') { if (ticks) commit(() => { for (const s of trip.sections) for (const it of s.items) it[k] = false; touch(trip); }, L('unticked', { items: plural(ticks, 'item') })); }
           else if (m === 'save-back') saveBackSheet(trip);
           else if (m === 'share') shareSheet({ kind: 'trip', obj: trip });
           else if (m === 'archive') archiveTrip(trip);
-          else if (m === 'unarchive') commit(() => { trip.archived = false; delete trip.archivedAt; touch(trip); }, 'Restored to current trips');
+          else if (m === 'unarchive') commit(() => { trip.archived = false; delete trip.archivedAt; touch(trip); }, L('restored_current'));
           else if (m === 'duplicate') duplicate(trip);
           else if (m === 'delete') {
             const back = '#/trip/' + trip.id;
-            commit(s => { s.trips = s.trips.filter(t => t.id !== trip.id); }, 'Deleted “' + trip.name + '”', { undoRoute: back });
+            commit(s => { s.trips = s.trips.filter(t => t.id !== trip.id); }, L('deleted_x', { name: trip.name }), { undoRoute: back });
             go(trip.archived ? '#/archive' : '#/');
           }
         });
@@ -894,7 +921,7 @@
   }
 
   function archiveTrip(trip) {
-    commit(() => { trip.archived = true; trip.archivedAt = new Date().toISOString(); touch(trip); }, 'Archived “' + trip.name + '”', { undoRoute: '#/trip/' + trip.id });
+    commit(() => { trip.archived = true; trip.archivedAt = new Date().toISOString(); touch(trip); }, L('archived_x', { name: trip.name }), { undoRoute: '#/trip/' + trip.id });
     go('#/');
   }
 
@@ -902,15 +929,15 @@
     const copy = TC.duplicateTrip(trip);
     state.trips.push(copy); save();
     go('#/trip/' + copy.id);
-    toast('Duplicated. Set the new dates.');
+    toast(L('duplicated_dates'));
     tripDetailsSheet(copy);
   }
 
   function addTemplateSheet(trip) {
     openSheet({
-      title: 'Add from a template',
-      body: '<p class="muted small" style="margin-top:0">Items already on this trip are skipped.</p>' + tplPickList([], 'radio'),
-      foot: '<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="at-go" disabled>Add items</button>',
+      title: L('add_from_tpl'),
+      body: '<p class="muted small" style="margin-top:0">' + L('add_from_tpl_p') + '</p>' + tplPickList([], 'radio'),
+      foot: '<button type="button" class="btn" data-close>' + L('cancel') + '</button><button type="button" class="btn primary" id="at-go" disabled>' + L('add_items') + '</button>',
       onMount(root) {
         const goBtn = $('#at-go', root);
         root.addEventListener('change', () => { goBtn.disabled = !$('[name=tpl]:checked', root); });
@@ -919,7 +946,7 @@
           let added = 0;
           commit(() => { added = TC.addTemplateToTrip(trip, tpl); }, null);
           closeSheet();
-          toast(added ? 'Added ' + plural(added, 'item') + ' from ' + tpl.name : 'Everything from ' + tpl.name + ' was already on the list');
+          toast(added ? L('added_from', { items: plural(added, 'item'), name: tpl.name }) : L('all_already', { name: tpl.name }));
         });
       },
     });
@@ -929,10 +956,10 @@
     openSheet({
       title: tpl.name,
       body: '<ul class="menu">' + [
-        menuItem('trip', 'suitcase', 'Start a trip with this template'),
-        menuItem('dup', 'copy', 'Duplicate template'),
-        menuItem('share', 'share', 'Share as text'),
-        '<hr>', menuItem('delete', 'trash', 'Delete template', 'Trips made from it are not affected', true),
+        menuItem('trip', 'suitcase', L('t_start')),
+        menuItem('dup', 'copy', L('t_dup')),
+        menuItem('share', 'share', L('m_share')),
+        '<hr>', menuItem('delete', 'trash', L('t_delete'), L('t_delete_sub'), true),
       ].join('') + '</ul>',
       onMount(root) {
         root.addEventListener('click', e => {
@@ -941,11 +968,11 @@
           if (m === 'trip') newTripSheet([tpl.id]);
           else if (m === 'share') shareSheet({ kind: 'template', obj: tpl });
           else if (m === 'dup') {
-            const c = TC.clone(tpl); c.id = TC.uid('tpl'); c.name = tpl.name + ' (copy)'; delete c.starter;
+            const c = TC.clone(tpl); c.id = TC.uid('tpl'); c.name = tpl.name + ' ' + L('copy_suffix'); delete c.starter;
             for (const s of c.sections) { s.id = TC.uid('ts'); for (const it of s.items) it.id = TC.uid('ti'); }
-            commit(s => s.templates.push(c)); go('#/template/' + c.id); toast('Duplicated template');
+            commit(s => s.templates.push(c)); go('#/template/' + c.id); toast(L('duplicated_tpl'));
           } else if (m === 'delete') {
-            commit(s => { s.templates = s.templates.filter(t => t.id !== tpl.id); }, 'Deleted template “' + tpl.name + '”', { undoRoute: '#/template/' + tpl.id });
+            commit(s => { s.templates = s.templates.filter(t => t.id !== tpl.id); }, L('deleted_tpl', { name: tpl.name }), { undoRoute: '#/template/' + tpl.id });
             go('#/templates');
           }
         });
@@ -959,21 +986,21 @@
     const nights = c.kind === 'trip' ? TC.tripNights(c.obj) : null;
     openSheet({
       title: it.name,
-      body: '<form id="is" novalidate><label class="field"><span>Name</span><input class="input" name="name" value="' + esc(it.name) + '" maxlength="120" autocomplete="off"></label>' +
-        '<label class="field" style="margin-top:12px"><span>Quantity</span><input class="input" name="qty" value="' + esc(it.qty) + '" placeholder="e.g. 2 or n + 1" maxlength="120" autocapitalize="off" autocomplete="off" spellcheck="false"></label><p class="hint" id="is-q"></p>' +
-        '<label class="field" style="margin-top:12px"><span>Section</span><select class="input" name="sec">' + c.obj.sections.map(s => '<option value="' + esc(s.id) + '"' + (s.id === loc.sec.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
-        '<div class="grid2" style="margin-top:14px"><button type="button" class="btn" data-mv="-1">' + icon('up') + 'Move up</button><button type="button" class="btn" data-mv="1">' + icon('down') + 'Move down</button></div>' +
-        '<button type="button" class="btn danger block" style="margin-top:10px" data-del>' + icon('trash') + 'Delete item</button></form>',
-      foot: '<button type="button" class="btn" data-close>Cancel</button><button type="submit" form="is" class="btn primary">Save</button>',
+      body: '<form id="is" novalidate><label class="field"><span>' + L('name') + '</span><input class="input" name="name" value="' + esc(it.name) + '" maxlength="120" autocomplete="off"></label>' +
+        '<label class="field" style="margin-top:12px"><span>' + L('quantity') + '</span><input class="input" name="qty" value="' + esc(it.qty) + '" placeholder="' + esc(L('qty_ph')) + '" maxlength="120" autocapitalize="off" autocomplete="off" spellcheck="false"></label><p class="hint" id="is-q"></p>' +
+        '<label class="field" style="margin-top:12px"><span>' + L('section') + '</span><select class="input" name="sec">' + c.obj.sections.map(s => '<option value="' + esc(s.id) + '"' + (s.id === loc.sec.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
+        '<div class="grid2" style="margin-top:14px"><button type="button" class="btn" data-mv="-1">' + icon('up') + L('move_up') + '</button><button type="button" class="btn" data-mv="1">' + icon('down') + L('move_down') + '</button></div>' +
+        '<button type="button" class="btn danger block" style="margin-top:10px" data-del>' + icon('trash') + L('delete_item') + '</button></form>',
+      foot: '<button type="button" class="btn" data-close>' + L('cancel') + '</button><button type="submit" form="is" class="btn primary">' + L('save') + '</button>',
       onMount(root) {
         const form = $('#is', root); const q = $('[name=qty]', form); const qh = $('#is-q', root);
         const upd = () => {
           const v = q.value.trim(); const r = TC.evalQty(v, nights);
           q.classList.toggle('bad', !!r.error);
-          qh.innerHTML = r.error ? '<span class="err">' + esc(r.error) + '. Try 2, n + 1, n / 2 or max(2, n / 3).</span>'
-            : !v ? 'Leave empty for just one. Rules use n for nights.'
-              : r.needsNights ? (c.kind === 'trip' ? 'Add nights to the trip to work this out.' : 'With 3 nights: ' + TC.evalQty(v, 3).qty + ', with 7 nights: ' + TC.evalQty(v, 7).qty + '.')
-                : r.usesNights ? 'With ' + plural(nights, 'night') + ': ' + r.qty + '.' : '';
+          qh.innerHTML = r.error ? '<span class="err">' + esc(r.error) + esc(L('qty_err_try')) + '</span>'
+            : !v ? esc(L('qty_empty'))
+              : r.needsNights ? esc(c.kind === 'trip' ? L('qty_add_nights') : L('qty_examples', { a: TC.evalQty(v, 3).qty, b: TC.evalQty(v, 7).qty }))
+                : r.usesNights ? esc(L('qty_with', { nights: plural(nights, 'night'), q: r.qty })) : '';
         };
         q.addEventListener('input', upd); upd();
         $$('[data-mv]', root).forEach(b => b.addEventListener('click', () => {
@@ -982,7 +1009,7 @@
         $('[data-del]', root).addEventListener('click', () => {
           closeSheet();
           const l = locate(c.obj, it.id);
-          commit(() => { l.sec.items.splice(l.ii, 1); touch(c.obj); }, 'Deleted “' + it.name + '”');
+          commit(() => { l.sec.items.splice(l.ii, 1); touch(c.obj); }, L('deleted_x', { name: it.name }));
         });
         form.addEventListener('submit', e => {
           e.preventDefault();
@@ -1008,9 +1035,9 @@
     if (!isTrip) { go2(TC.templateToText(c.obj), c.obj.name); return; }
     const p = TC.progress(c.obj);
     openSheet({
-      title: 'Share list',
-      body: '<ul class="menu">' + menuItem('all', 'list', 'Whole list', 'With ticks, ' + p.done + ' of ' + p.total + ' packed') +
-        menuItem('left', 'suitcase', 'Only what’s left to pack', plural(p.total - p.done, 'item')) + '</ul><p class="hint">Sends plain text, for example to a travel partner. Uses your phone’s share menu where available, otherwise copies it.</p>',
+      title: L('share_list'),
+      body: '<ul class="menu">' + menuItem('all', 'list', L('whole_list'), L('whole_list_sub', { d: p.done, t: p.total })) +
+        menuItem('left', 'suitcase', L('left_to_pack'), plural(p.total - p.done, 'item')) + '</ul><p class="hint">' + L('share_hint') + '</p>',
       onMount(root) {
         root.addEventListener('click', e => {
           const b = e.target.closest('[data-m]'); if (!b) return;
@@ -1025,10 +1052,10 @@
     if (navigator.share && (!navigator.canShare || navigator.canShare({ text }))) {
       try { await navigator.share({ title, text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
     }
-    try { await navigator.clipboard.writeText(text); toast('List copied. Paste it anywhere.'); return; } catch (e) { /* fall through */ }
+    try { await navigator.clipboard.writeText(text); toast(L('copied')); return; } catch (e) { /* fall through */ }
     openSheet({
-      title: 'Copy the list',
-      body: '<textarea class="input" style="min-height:300px;font-family:inherit" readonly>' + esc(text) + '</textarea><p class="hint">Select all and copy.</p>',
+      title: L('copy_list'),
+      body: '<textarea class="input" style="min-height:300px;font-family:inherit" readonly>' + esc(text) + '</textarea><p class="hint">' + L('select_copy') + '</p>',
       onMount(root) { const ta = $('textarea', root); ta.focus(); ta.select(); },
     });
   }
@@ -1037,15 +1064,15 @@
     const srcIds = trip.templateIds.filter(id => findTpl(id));
     const oneOffs = trip.sections.reduce((n, s) => n + s.items.filter(it => !(it.srcs || []).length).length, 0);
     const opts = srcIds.map(id => findTpl(id));
-    const body = '<p class="muted small" style="margin-top:0">Update a template with this trip’s list (names, quantities, order, deletions), so the next trip starts better. Ticks are not saved.</p>' +
-      '<ul class="pick">' + opts.map((t, i) => '<li><label><input type="radio" name="dest" value="' + esc(t.id) + '"' + (i === 0 ? ' checked' : '') + '><span class="emo" aria-hidden="true">' + esc(t.icon || '🧳') + '</span><span class="t"><b>' + esc(t.name) + '</b><span>Update this template</span></span></label></li>').join('') +
-      '<li><label><input type="radio" name="dest" value="__new"' + (opts.length ? '' : ' checked') + '><span class="emo" aria-hidden="true">✨</span><span class="t"><b>New template</b><span>Save the whole list as a new template</span></span></label></li></ul>' +
-      '<div id="sb-new" hidden style="margin-top:12px"><label class="field"><span>Template name</span><input class="input" name="tname" value="' + esc(trip.name) + '" maxlength="120"></label></div>' +
-      (oneOffs ? '<label class="checkline" id="sb-oneoff" style="margin-top:8px"><input type="checkbox" class="tick" name="oneoffs" checked><span>Include ' + plural(oneOffs, 'item') + ' added just for this trip</span></label>' : '') +
+    const body = '<p class="muted small" style="margin-top:0">' + L('sb_intro') + '</p>' +
+      '<ul class="pick">' + opts.map((t, i) => '<li><label><input type="radio" name="dest" value="' + esc(t.id) + '"' + (i === 0 ? ' checked' : '') + '><span class="emo" aria-hidden="true">' + esc(t.icon || '🧳') + '</span><span class="t"><b>' + esc(t.name) + '</b><span>' + L('sb_update') + '</span></span></label></li>').join('') +
+      '<li><label><input type="radio" name="dest" value="__new"' + (opts.length ? '' : ' checked') + '><span class="emo" aria-hidden="true">✨</span><span class="t"><b>' + L('sb_new') + '</b><span>' + L('sb_new_sub') + '</span></span></label></li></ul>' +
+      '<div id="sb-new" hidden style="margin-top:12px"><label class="field"><span>' + L('template_name') + '</span><input class="input" name="tname" value="' + esc(trip.name) + '" maxlength="120"></label></div>' +
+      (oneOffs ? '<label class="checkline" id="sb-oneoff" style="margin-top:8px"><input type="checkbox" class="tick" name="oneoffs" checked><span>' + L('sb_include', { items: plural(oneOffs, 'item') }) + '</span></label>' : '') +
       '<div id="sb-diff"></div>';
     openSheet({
-      title: 'Save changes to template', body,
-      foot: '<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="sb-go">' + icon('save') + 'Save</button>',
+      title: L('save_to_tpl'), body,
+      foot: '<button type="button" class="btn" data-close>' + L('cancel') + '</button><button type="button" class="btn primary" id="sb-go">' + icon('save') + L('save') + '</button>',
       onMount(root) {
         let plan = null;
         const upd = () => {
@@ -1053,30 +1080,30 @@
           $('#sb-new', root).hidden = dest !== '__new';
           const oo = $('#sb-oneoff', root); if (oo) oo.hidden = dest === '__new';
           const diff = $('#sb-diff', root); const btn = $('#sb-go', root);
-          if (dest === '__new') { plan = null; diff.innerHTML = '<p class="hint">' + plural(trip.sections.reduce((n, s) => n + s.items.length, 0), 'item') + ' in ' + plural(trip.sections.length, 'section') + '.</p>'; btn.disabled = false; return; }
+          if (dest === '__new') { plan = null; diff.innerHTML = '<p class="hint">' + L('merge_sum', { items: plural(trip.sections.reduce((n, s) => n + s.items.length, 0), 'item'), sections: plural(trip.sections.length, 'section') }) + '.</p>'; btn.disabled = false; return; }
           plan = TC.planSaveBack(trip, findTpl(dest), { includeOneOffs: !!($('[name=oneoffs]', root) || {}).checked });
           btn.disabled = !plan.count;
-          if (!plan.count) { diff.innerHTML = '<p class="note">' + icon('check') + '<span>No changes: the template already matches this trip.</span></p>'; return; }
+          if (!plan.count) { diff.innerHTML = '<p class="note">' + icon('check') + '<span>' + L('sb_nochange') + '</span></p>'; return; }
           const li = (cls, k, txt) => '<li class="' + cls + '"><span class="k">' + k + '</span><span>' + txt + '</span></li>';
           const lines = [];
-          plan.added.forEach(a => lines.push(li('add', '+', esc(a.name) + ' <span class="faint">in ' + esc(a.section) + '</span>')));
-          plan.newSections.forEach(n => lines.push(li('add', '+', 'Section ' + esc(n))));
-          plan.removed.forEach(r => lines.push(li('rem', '−', esc(r.name) + ' <span class="faint">from ' + esc(r.section) + '</span>')));
+          plan.added.forEach(a => lines.push(li('add', '+', esc(a.name) + ' <span class="faint">' + esc(L('sb_in', { name: a.section })) + '</span>')));
+          plan.newSections.forEach(n => lines.push(li('add', '+', esc(L('sb_section', { name: n })))));
+          plan.removed.forEach(r => lines.push(li('rem', '−', esc(r.name) + ' <span class="faint">' + esc(L('sb_from', { name: r.section })) + '</span>')));
           plan.changed.forEach(ch => lines.push(li('chg', '~', (ch.from.name !== ch.to.name ? esc(ch.from.name) + ' → ' + esc(ch.to.name) : esc(ch.to.name)) +
-            (TC.tidyRule(ch.from.qty) !== TC.tidyRule(ch.to.qty) ? ' <span class="faint">qty ' + esc(ch.from.qty || '1') + ' → ' + esc(ch.to.qty || '1') + '</span>' : ''))));
-          plan.renamedSections.forEach(r => lines.push(li('chg', '~', 'Section ' + esc(r.from) + ' → ' + esc(r.to))));
-          if (plan.reordered) lines.push(li('chg', '↕', 'New order'));
-          diff.innerHTML = '<h3 class="h" style="margin:16px 2px 4px">Changes</h3><ul class="diff">' + lines.join('') + '</ul>';
+            (TC.tidyRule(ch.from.qty) !== TC.tidyRule(ch.to.qty) ? ' <span class="faint">' + L('sb_qty') + ' ' + esc(ch.from.qty || '1') + ' → ' + esc(ch.to.qty || '1') + '</span>' : ''))));
+          plan.renamedSections.forEach(r => lines.push(li('chg', '~', esc(L('sb_section', { name: r.from })) + ' → ' + esc(r.to))));
+          if (plan.reordered) lines.push(li('chg', '↕', L('sb_order')));
+          diff.innerHTML = '<h3 class="h" style="margin:16px 2px 4px">' + L('sb_changes') + '</h3><ul class="diff">' + lines.join('') + '</ul>';
         };
         root.addEventListener('change', upd); upd();
         $('#sb-go', root).addEventListener('click', () => {
           const dest = $('[name=dest]:checked', root).value;
           if (dest === '__new') {
             const tpl = TC.templateFromTrip(trip, $('[name=tname]', root).value);
-            commit(s => s.templates.push(tpl), 'Saved as template “' + tpl.name + '”');
+            commit(s => s.templates.push(tpl), L('saved_as_tpl', { name: tpl.name }));
           } else if (plan) {
             const name = findTpl(dest).name;
-            commit(s => TC.applySaveBack(s, trip.id, plan), 'Updated template “' + name + '”');
+            commit(s => TC.applySaveBack(s, trip.id, plan), L('updated_tpl', { name }));
           }
           closeSheet();
         });
@@ -1093,52 +1120,52 @@
     a.download = 'trip-checklist-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast('Backup downloaded');
+    toast(L('backup_downloaded'));
   }
 
   $('#import-file').addEventListener('change', e => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { toast('That file is too big to be a Trip Checklist backup.'); return; }
+    if (file.size > 5 * 1024 * 1024) { toast(L('too_big')); return; }
     const reader = new FileReader();
     reader.onload = () => {
       let parsed;
-      try { parsed = JSON.parse(String(reader.result)); } catch (err) { importPreview(file.name, { ok: false, errors: ['This is not a valid JSON file.'] }); return; }
+      try { parsed = JSON.parse(String(reader.result)); } catch (err) { importPreview(file.name, { ok: false, errors: [L('not_json')] }); return; }
       importPreview(file.name, TC.validateBackup(parsed));
     };
-    reader.onerror = () => toast('Couldn’t read that file.');
+    reader.onerror = () => toast(L('cant_read'));
     reader.readAsText(file);
   });
 
   function importPreview(name, v) {
     if (!v.ok) {
-      openSheet({ title: 'Can’t import this file', body: '<p class="muted" style="margin-top:0">' + esc(name) + '</p><ul class="warnings">' + v.errors.slice(0, 8).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>', foot: '<button type="button" class="btn" data-close>OK</button>' });
+      openSheet({ title: L('cant_import'), body: '<p class="muted" style="margin-top:0">' + esc(name) + '</p><ul class="warnings">' + v.errors.slice(0, 8).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>', foot: '<button type="button" class="btn" data-close>' + L('ok') + '</button>' });
       return;
     }
     const s = v.summary;
     const when = s.exportedAt ? new Date(s.exportedAt) : null;
     openSheet({
-      title: 'Import backup',
-      body: '<p class="muted small" style="margin-top:0">' + esc(name) + (when && !isNaN(when) ? ' · exported ' + esc(when.toLocaleString()) : '') + '</p>' +
-        '<div class="stat"><div><b>' + s.templates + '</b><span>templates</span></div><div><b>' + s.trips + '</b><span>current trips</span></div><div><b>' + s.archived + '</b><span>archived</span></div></div>' +
-        (v.errors.length ? '<p class="small" style="margin:0">Fixed while reading:</p><ul class="warnings">' + v.errors.slice(0, 6).map(x => '<li>' + esc(x) + '</li>').join('') + (v.errors.length > 6 ? '<li>and ' + (v.errors.length - 6) + ' more</li>' : '') + '</ul>' : '') +
+      title: L('import_backup'),
+      body: '<p class="muted small" style="margin-top:0">' + esc(name) + (when && !isNaN(when) ? esc(L('exported_at', { d: when.toLocaleString(locale()) })) : '') + '</p>' +
+        '<div class="stat"><div><b>' + s.templates + '</b><span>' + L('st_templates') + '</span></div><div><b>' + s.trips + '</b><span>' + L('st_trips') + '</span></div><div><b>' + s.archived + '</b><span>' + L('st_archived') + '</span></div></div>' +
+        (v.errors.length ? '<p class="small" style="margin:0">' + L('fixed_reading') + '</p><ul class="warnings">' + v.errors.slice(0, 6).map(x => '<li>' + esc(x) + '</li>').join('') + (v.errors.length > 6 ? '<li>' + L('and_more', { n: v.errors.length - 6 }) + '</li>' : '') + '</ul>' : '') +
         '<ul class="pick" style="margin-top:14px">' +
-        '<li><label><input type="radio" name="mode" value="merge" checked><span class="t"><b>Add to my data</b><span>Keep what’s here and add what’s new</span></span></label></li>' +
-        '<li><label><input type="radio" name="mode" value="replace"><span class="t"><b>Replace everything</b><span>Your current ' + plural(state.templates.length, 'template') + ' and ' + plural(state.trips.length, 'trip') + ' are swapped for the backup</span></span></label></li></ul>',
-      foot: '<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="im-go">' + icon('upload') + 'Import</button>',
+        '<li><label><input type="radio" name="mode" value="merge" checked><span class="t"><b>' + L('imp_merge') + '</b><span>' + L('imp_merge_sub') + '</span></span></label></li>' +
+        '<li><label><input type="radio" name="mode" value="replace"><span class="t"><b>' + L('imp_replace') + '</b><span>' + L('imp_replace_sub', { a: plural(state.templates.length, 'template'), b: plural(state.trips.length, 'trip') }) + '</span></span></label></li></ul>',
+      foot: '<button type="button" class="btn" data-close>' + L('cancel') + '</button><button type="button" class="btn primary" id="im-go">' + icon('upload') + L('import') + '</button>',
       onMount(root) {
         $('#im-go', root).addEventListener('click', () => {
           const mode = $('[name=mode]:checked', root).value;
           closeSheet();
           if (mode === 'replace') {
-            commit(() => { state = v.state; }, 'Backup imported (replaced)');
+            commit(() => { state = v.state; if (TC.localizeStarters(state, I18N.getLang())) { /* keep starters in the current language */ } }, L('imported_replaced'));
           } else {
             const snap = JSON.stringify(state);
             const res = TC.mergeStates(state, v.state);
             state = res.state; save(); render();
-            toast('Imported ' + plural(res.added, 'list') + (res.skipped ? ' (' + res.skipped + ' already here)' : ''), {
-              action: 'Undo', onAction() { state = JSON.parse(snap); save(); render(); toast('Undone'); },
+            toast(L('imported_n', { lists: plural(res.added, 'list') }) + (res.skipped ? L('imported_skipped', { n: res.skipped }) : ''), {
+              action: L('undo'), onAction() { state = JSON.parse(snap); save(); render(); toast(L('undone')); },
             });
           }
           go('#/');
@@ -1149,19 +1176,19 @@
   function restoreStarters() {
     const have = new Set(state.templates.map(t => t.id));
     const missing = TC.starterTemplates().filter(t => !have.has(t.id));
-    if (!missing.length) { toast('All six starter templates are already here'); return; }
-    commit(s => { s.templates.push(...missing); }, 'Restored ' + missing.map(t => t.name).join(', '));
+    if (!missing.length) { toast(L('starters_all_here')); return; }
+    commit(s => { s.templates.push(...missing); }, L('restored_x', { names: missing.map(t => t.name).join(', ') }));
   }
 
   function wipeSheet() {
     openSheet({
-      title: 'Delete everything?',
-      body: '<p style="margin-top:0">This removes all ' + plural(state.trips.length, 'trip') + ' and ' + plural(state.templates.length, 'template') + ' from this device and puts back the starter templates. You can undo for a few seconds, or export a backup first.</p>',
-      foot: '<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="w-go" style="background:var(--danger);border-color:var(--danger);color:#fff">' + icon('trash') + 'Delete all</button>',
+      title: L('wipe_title'),
+      body: '<p style="margin-top:0">' + L('wipe_body', { a: plural(state.trips.length, 'trip'), b: plural(state.templates.length, 'template') }) + '</p>',
+      foot: '<button type="button" class="btn" data-close>' + L('cancel') + '</button><button type="button" class="btn primary" id="w-go" style="background:var(--danger);border-color:var(--danger);color:#fff">' + icon('trash') + L('wipe_go') + '</button>',
       onMount(root) {
         $('#w-go', root).addEventListener('click', () => {
           closeSheet();
-          commit(() => { state = TC.emptyState(); }, 'Everything deleted');
+          commit(() => { state = TC.emptyState(); }, L('wiped'));
         });
       },
     });
