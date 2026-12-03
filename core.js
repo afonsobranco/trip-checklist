@@ -162,6 +162,56 @@
     return { name: cleanName(s), qty: '' };
   }
 
+  /* ---------- voice input ----------
+     Turn a spoken phrase into items: "three pairs of socks, a toothbrush and the charger"
+     -> Socks ×3, Toothbrush, Charger. Works for English and Portuguese. */
+  const SPOKEN = {
+    en: {
+      split: /\s*(?:[,;.]|\band then\b|\band also\b|\band\b|\balso\b|\bplus\b|\bthen\b)\s*/i,
+      numbers: { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, couple: 2 },
+      articles: /^(?:the|some|my|our|a few|a|an)\s+/i,
+      measure: /^(?:pairs?|sets?|packs?|bottles?|of)\s+(?:of\s+)?/i,
+      filler: /^(?:add|and|also|please|put|pack)\s+/i,
+    },
+    pt: {
+      split: /\s*(?:[,;.]|(?<!\p{L})(?:e também|e depois|e|também|mais|depois)(?!\p{L}))\s*/iu,
+      numbers: { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 },
+      articles: /^(?:o|a|os|as|uns|umas|meu|minha|meus|minhas|o meu|a minha|os meus|as minhas)\s+/i,
+      measure: /^(?:pares?|conjuntos?|pacotes?|embalagens?|garrafas?|de)\s+(?:de\s+)?/i,
+      filler: /^(?:acrescentar|acrescenta|adicionar|adiciona|pôr|põe|e|também|levar)\s+/i,
+    },
+  };
+
+  function parseSpokenItems(text, lang) {
+    const L = SPOKEN[lang] || SPOKEN.en;
+    const parts = String(text || '').replace(/\s+/g, ' ').trim().split(L.split);
+    const out = [];
+    const seen = new Set();
+    for (let part of parts) {
+      part = part.trim();
+      for (let k = 0; k < 3; k++) part = part.replace(L.filler, '');
+      if (!part) continue;
+      let qty = '';
+      const m = part.match(/^(\d+)\s+(.*)$/) || (() => {
+        const w = part.match(/^(\S+)\s+(.*)$/);
+        return w && L.numbers[w[1].toLowerCase()] != null ? [w[0], String(L.numbers[w[1].toLowerCase()]), w[2]] : null;
+      })();
+      if (m) { qty = m[1]; part = m[2]; }
+      part = part.replace(L.measure, '').replace(L.articles, '').trim();
+      const typed = parseItemInput(part); // also handles "socks x3"
+      if (typed.qty) qty = typed.qty;
+      let name = cleanName(typed.name);
+      if (!name) continue;
+      name = name.charAt(0).toUpperCase() + name.slice(1);
+      if (qty === '1') qty = '';
+      const key = norm(name);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name, qty });
+    }
+    return out;
+  }
+
   /* ---------- dates ---------- */
 
   function parseISODate(s) {
@@ -731,7 +781,7 @@
 
   const api = {
     DATA_VERSION, uid, clone, norm, cleanName,
-    evalQty, isValidRule, tidyRule, parseItemInput, qtyLabel,
+    evalQty, isValidRule, tidyRule, parseItemInput, parseSpokenItems, qtyLabel,
     nightsBetween, tripNights, formatDateRange, parseISODate,
     starterTemplates, localizeStarters, mergeTemplates, addTemplateToTrip, combineRules, createTrip, duplicateTrip,
     progress, inScope, backScopeActive, tickKey,

@@ -297,6 +297,16 @@
     .add-btn:hover { background: var(--accent-soft); }
     .add-btn svg.i { width: 18px; height: 18px; }
     .add-form { display: flex; gap: 8px; margin-top: 8px; }
+    .add-row { display: flex; align-items: center; gap: 6px; }
+    .add-row .add-btn { flex: 1; min-width: 0; }
+    .mic {
+      width: 46px; height: 46px; flex: none; border-radius: 12px; border: 1px solid var(--border); background: var(--surface);
+      color: var(--accent); display: inline-grid; place-items: center;
+    }
+    .add-row .mic { border-color: transparent; background: transparent; }
+    .mic:hover { background: var(--accent-soft); }
+    .mic.on { background: var(--danger); border-color: var(--danger); color: #fff; animation: listen 1.3s ease-in-out infinite; }
+    @keyframes listen { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); } 50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); } }
     .add-form .input { flex: 1; min-width: 0; }
 
     /* edit mode rows */

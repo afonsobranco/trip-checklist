@@ -72,6 +72,16 @@
       needs_nights_short: 'Needs nights', move_item: 'Move {name} (drag, use arrow keys, or press for options)', item_name: 'Item name',
       qty_for: 'Quantity or rule for {name}', delete_x: 'Delete {name}', add_to: 'Add to {name} (e.g. Socks x3)', new_item_in: 'New item in {name}', add: 'Add', add_item: 'Add item',
 
+      // voice
+      voice_add: 'Add items by voice', voice_stop: 'Stop listening',
+      voice_listening: 'Listening… e.g. “socks, toothbrush and charger”',
+      voice_added: 'Added {items}', voice_skipped: ' ({n} already on the list)', voice_already: 'That’s already on the list',
+      voice_nothing: 'Couldn’t make out any items in “{text}”', voice_blocked: 'Microphone access is blocked. Allow it in your browser settings.',
+      voice_no_speech: 'Didn’t catch that. Tap the microphone and try again.', voice_network: 'Voice input needs an internet connection here. You can still type.',
+      voice_no_mic: 'No microphone found.', voice_failed: 'Voice input isn’t working right now.',
+      voice_privacy: ' Voice input uses your browser’s speech service, which may send the audio to Google or Apple to turn it into text.',
+      voice_hint: 'Tap the microphone next to “Add item” and say several things at once: <code>three pairs of socks, toothbrush and charger</code>.',
+
       // template editor
       icon: 'Icon', icon_label: 'Template icon (an emoji)', template_name: 'Template name',
       tpl_edit_hint: 'Changes save as you go. Quantities: a number, or a rule like <code class="mono">n + 1</code> (nights + 1).',
@@ -194,6 +204,15 @@
       qty_unknown_title: 'Indica as noites para calcular', qty_needed: 'são precisos {n}', added_for_trip: 'Acrescentado só para esta viagem', tag_trip: 'viagem',
       needs_nights_short: 'Precisa das noites', move_item: 'Mover {name} (arrasta, usa as setas ou carrega para ver opções)', item_name: 'Nome do item',
       qty_for: 'Quantidade ou regra de {name}', delete_x: 'Apagar {name}', add_to: 'Acrescentar a {name} (ex.: Meias x3)', new_item_in: 'Novo item em {name}', add: 'Acrescentar', add_item: 'Acrescentar item',
+
+      voice_add: 'Acrescentar itens por voz', voice_stop: 'Parar de ouvir',
+      voice_listening: 'A ouvir… ex.: “meias, escova de dentes e carregador”',
+      voice_added: 'Acrescentado: {items}', voice_skipped: ' ({n} já na lista)', voice_already: 'Isso já está na lista',
+      voice_nothing: 'Não percebi nenhum item em “{text}”', voice_blocked: 'O acesso ao microfone está bloqueado. Permite-o nas definições do navegador.',
+      voice_no_speech: 'Não percebi. Toca no microfone e tenta outra vez.', voice_network: 'A entrada por voz precisa de ligação à internet aqui. Podes sempre escrever.',
+      voice_no_mic: 'Não foi encontrado nenhum microfone.', voice_failed: 'A entrada por voz não está a funcionar neste momento.',
+      voice_privacy: ' A entrada por voz usa o serviço de voz do navegador, que pode enviar o áudio à Google ou à Apple para o transformar em texto.',
+      voice_hint: 'Toca no microfone ao lado de “Acrescentar item” e diz várias coisas de uma vez: <code>três pares de meias, escova de dentes e carregador</code>.',
 
       icon: 'Ícone', icon_label: 'Ícone do modelo (um emoji)', template_name: 'Nome do modelo',
       tpl_edit_hint: 'As alterações ficam guardadas automaticamente. Quantidades: um número ou uma regra como <code class="mono">n + 1</code> (noites + 1).',

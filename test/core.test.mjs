@@ -154,6 +154,24 @@ test('backup round trip and validation', () => {
 
 const I18N = require('../i18n.js');
 
+test('spoken items', () => {
+  const en = t => TC.parseSpokenItems(t, 'en').map(i => i.name + (i.qty ? '×' + i.qty : '')).join(' | ');
+  assert.equal(en('three pairs of socks, a toothbrush and the charger'), 'Socks×3 | Toothbrush | Charger');
+  assert.equal(en('2 t-shirts and also sunscreen'), 'T-shirts×2 | Sunscreen');
+  assert.equal(en('add passport'), 'Passport');
+  assert.equal(en('socks and socks'), 'Socks');
+  assert.equal(en('one umbrella.'), 'Umbrella');
+  assert.equal(en(''), '');
+  const pt = t => TC.parseSpokenItems(t, 'pt').map(i => i.name + (i.qty ? '×' + i.qty : '')).join(' | ');
+  assert.equal(pt('três pares de meias, a escova de dentes e o carregador'), 'Meias×3 | Escova de dentes | Carregador');
+  assert.equal(pt('duas toalhas mais protetor solar'), 'Toalhas×2 | Protetor solar');
+  assert.equal(pt('acrescenta passaporte'), 'Passaporte');
+  assert.equal(pt('4 t-shirts'), 'T-shirts×4');
+  assert.equal(pt('meias também toalhas depois mapa'), 'Meias | Toalhas | Mapa');
+  assert.equal(pt('escova elétrica'), 'Escova elétrica');
+});
+
+
 test('portuguese', () => {
   I18N.setLang('pt');
   try {

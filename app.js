@@ -46,6 +46,7 @@
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+    mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
     restore: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
   };
   const icon = (name, cls) => '<svg class="i' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
@@ -100,7 +101,9 @@
   mqDark.addEventListener && mqDark.addEventListener('change', () => render());
 
   /* ---------- ui state (not persisted) ---------- */
-  const ui = { edit: false, addingIn: null, showAllBack: false, route: '', flash: null };
+  const ui = { edit: false, addingIn: null, showAllBack: false, route: '', flash: new Set(), listening: null };
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  let rec = null;
 
   /* ---------- routing ---------- */
   function route() {
@@ -275,7 +278,7 @@
     const th = savedTheme();
     const n = state.trips.length; const tn = state.templates.length;
     let h = '<div class="wrap">';
-    h += '<h2 class="h">' + L('your_data') + '</h2><div class="card privacy">' + icon('lock') + '<p><b>' + L('privacy_title') + '</b> ' + L('privacy_body') + '</p></div>';
+    h += '<h2 class="h">' + L('your_data') + '</h2><div class="card privacy">' + icon('lock') + '<p><b>' + L('privacy_title') + '</b> ' + L('privacy_body') + (SR ? L('voice_privacy') : '') + '</p></div>';
     h += '<div class="card set" style="margin-top:10px">' +
       '<div class="line"><div class="txt"><b>' + L('export_backup') + '</b><span>' + L('export_sub', { a: plural(tn, 'template'), b: plural(n, 'trip') }) + '</span></div><button type="button" class="btn" data-act="export">' + icon('download') + L('export') + '</button></div>' +
       '<div class="line"><div class="txt"><b>' + L('import_backup') + '</b><span>' + L('import_sub') + '</span></div><button type="button" class="btn" data-act="import">' + icon('upload') + L('import') + '</button></div>' +
@@ -290,7 +293,7 @@
     h += '<h2 class="h">' + L('qty_rules') + '</h2><div class="card help"><p style="margin:0">' + L('qty_rules_p') + '</p><table>' +
       [['2', 'r_always2'], ['n + 1', 'r_n1'], ['n / 2', 'r_n2'], ['d', 'r_d'], ['max(2, n / 3)', 'r_max'], ['min(n, 7)', 'r_min']]
         .map(([r, d]) => '<tr><td><code>' + esc(r) + '</code></td><td>' + esc(L(d)) + '</td></tr>').join('') +
-      '</table><p class="hint">' + L('qty_type_hint') + '</p></div>';
+      '</table><p class="hint">' + L('qty_type_hint') + (SR ? ' ' + L('voice_hint') : '') + '</p></div>';
     h += '<footer class="foot">Trip Checklist · ' + L('footer_offline') + ' · <a href="https://github.com/afonsobranco/trip-checklist" rel="noopener">' + L('source') + '</a> · <a href="https://afonsobranco.github.io/">' + L('more_tools') + '</a></footer>';
     return h + '</div>';
   }
@@ -391,7 +394,7 @@
     const done = !!it[k];
     const out = !TC.inScope(trip, it);
     const oneOff = !(it.srcs || []).length;
-    return '<li class="item' + (done ? ' done' : '') + (out ? ' out-of-scope' : '') + (ui.flash === it.id ? ' flash' : '') + '" data-id="' + esc(it.id) + '">' +
+    return '<li class="item' + (done ? ' done' : '') + (out ? ' out-of-scope' : '') + (ui.flash.has(it.id) ? ' flash' : '') + '" data-id="' + esc(it.id) + '">' +
       '<label class="check" data-longpress>' +
       '<input type="checkbox" class="tick" id="cb-' + esc(it.id) + '" data-act="tick" aria-label="' + esc(it.name + (qtyText(it.qty, nights) ? ', ' + qtyText(it.qty, nights) : '')) + '"' + (done ? ' checked' : '') + (trip.archived ? ' disabled' : '') + '>' +
       '<span class="nm">' + esc(it.name) + '</span>' + (oneOff ? '<span class="tag" title="' + esc(L('added_for_trip')) + '">' + L('tag_trip') + '</span>' : '') + qtyBadge(it.qty, nights) + '</label></li>';
@@ -410,10 +413,16 @@
   function addArea(s, edit) {
     if (ui.addingIn === s.id) {
       return '<form class="add-form" data-act="add-item" data-sid="' + esc(s.id) + '">' +
-        '<input class="input" name="item" id="add-' + esc(s.id) + '" placeholder="' + esc(L('add_to', { name: s.name })) + '" aria-label="' + esc(L('new_item_in', { name: s.name })) + '" autocomplete="off" enterkeyhint="done">' +
-        '<button type="submit" class="btn primary" aria-label="' + esc(L('add')) + '">' + icon('plus') + '</button></form>';
+        '<input class="input" name="item" id="add-' + esc(s.id) + '" placeholder="' + esc(ui.listening === s.id ? L('voice_listening') : L('add_to', { name: s.name })) + '" aria-label="' + esc(L('new_item_in', { name: s.name })) + '" autocomplete="off" enterkeyhint="done">' +
+        micBtn(s) + '<button type="submit" class="btn primary" aria-label="' + esc(L('add')) + '">' + icon('plus') + '</button></form>';
     }
-    return '<button type="button" class="add-btn" data-act="adding" data-sid="' + esc(s.id) + '">' + icon('plus') + L('add_item') + '</button>';
+    return '<div class="add-row"><button type="button" class="add-btn" data-act="adding" data-sid="' + esc(s.id) + '">' + icon('plus') + L('add_item') + '</button>' + micBtn(s) + '</div>';
+  }
+
+  function micBtn(s) {
+    if (!SR) return '';
+    const on = ui.listening === s.id;
+    return '<button type="button" class="mic' + (on ? ' on' : '') + '" data-act="voice" data-sid="' + esc(s.id) + '" aria-pressed="' + on + '" aria-label="' + esc(L(on ? 'voice_stop' : 'voice_add')) + '" title="' + esc(L(on ? 'voice_stop' : 'voice_add')) + '">' + icon('mic') + '</button>';
   }
 
   /* ----- template editor ----- */
@@ -442,7 +451,7 @@
     const r = route();
     const key = r.view + ':' + (r.id || '');
     const changed = key !== ui.route;
-    if (changed) { ui.edit = false; ui.addingIn = null; ui.showAllBack = false; }
+    if (changed) { ui.edit = false; ui.addingIn = null; ui.showAllBack = false; stopVoice(); }
     if (ui.after) { const f = ui.after; ui.after = null; f(); }
     ui.route = key;
     const activeId = document.activeElement && document.activeElement.id;
@@ -475,13 +484,13 @@
     document.body.classList.toggle('detail', detail);
     renderTabbar(r);
     main.innerHTML = html;
-    ui.flash = null;
+    ui.flash = new Set();
     if (changed) window.scrollTo(0, 0);
     if (activeId) {
       const el = document.getElementById(activeId);
       if (el && el !== document.activeElement) el.focus({ preventScroll: true });
     }
-    if (ui.addingIn) {
+    if (ui.addingIn && !ui.listening) {
       const inp = document.getElementById('add-' + ui.addingIn);
       if (inp && document.activeElement !== inp && !activeId) inp.focus({ preventScroll: false });
     }
@@ -565,6 +574,7 @@
         const inp = $('[data-sid="' + sec.id + '"] .in-sec'); if (inp) { inp.focus(); inp.select(); }
       } break;
       case 'edit-trip': if (c) tripDetailsSheet(c.obj); break;
+      case 'voice': if (ui.listening === secEl.dataset.sid) stopVoice(true); else startVoice(secEl.dataset.sid); break;
       case 'item-menu': if (c && itemEl) itemSheet(c, itemEl.dataset.id); break;
       case 'trip-menu': if (c) tripMenu(c.obj); break;
       case 'tpl-menu': if (c) tplMenu(c.obj); break;
@@ -636,7 +646,7 @@
     if (!name) { inp.focus(); return; }
     const sec = c.obj.sections.find(s => s.id === form.dataset.sid);
     const item = newItem(c.kind, name, qty, c.obj.phase);
-    sec.items.push(item); touch(c.obj); ui.flash = item.id; ui.addingIn = sec.id;
+    sec.items.push(item); touch(c.obj); ui.flash = new Set([item.id]); ui.addingIn = sec.id;
     save(); render();
     const again = document.getElementById('add-' + sec.id); if (again) again.focus();
   });
@@ -661,7 +671,7 @@
       setTimeout(() => {
         const a = document.activeElement;
         if (a && a.closest && a.closest('form[data-act="add-item"]')) return;
-        if (sheet.open) return;
+        if (sheet.open || ui.listening) return;
         if (ui.addingIn) { ui.addingIn = null; render(); }
       }, 150);
     }
@@ -779,6 +789,62 @@
   }
   window.addEventListener('pointerup', () => endDrag(false));
   window.addEventListener('pointercancel', () => endDrag(true));
+
+  /* ---------- voice input ---------- */
+  function stopVoice(keepResult) {
+    if (!rec) { ui.listening = null; return; }
+    const r = rec;
+    if (keepResult) { try { r.stop(); } catch (e) { /* ignore */ } return; } // onend adds what was heard
+    rec = null; ui.listening = null;
+    try { r.abort(); } catch (e) { /* ignore */ }
+  }
+
+  function startVoice(sid) {
+    if (!SR) return;
+    stopVoice();
+    const r = new SR();
+    r.lang = I18N.getLang() === 'pt' ? 'pt-PT' : 'en-GB';
+    r.interimResults = true;
+    r.continuous = false;
+    r.maxAlternatives = 1;
+    let heard = '';
+    r.onresult = e => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) heard += e.results[i][0].transcript + ' ';
+        else interim += e.results[i][0].transcript;
+      }
+      const inp = document.getElementById('add-' + sid);
+      if (inp) inp.value = (heard + interim).trim();
+    };
+    r.onerror = e => {
+      const key = { 'not-allowed': 'voice_blocked', 'service-not-allowed': 'voice_blocked', 'no-speech': 'voice_no_speech', network: 'voice_network', 'audio-capture': 'voice_no_mic' }[e.error];
+      if (e.error !== 'aborted') toast(L(key || 'voice_failed'));
+    };
+    r.onend = () => {
+      if (rec !== r) return; // replaced or aborted
+      rec = null; ui.listening = null;
+      const text = heard.trim();
+      if (text) addSpoken(sid, text); else render();
+    };
+    rec = r; ui.listening = sid; ui.addingIn = sid;
+    render();
+    try { r.start(); } catch (e) { rec = null; ui.listening = null; render(); toast(L('voice_failed')); }
+  }
+
+  function addSpoken(sid, text) {
+    const c = ctx(); if (!c) return;
+    const sec = c.obj.sections.find(s => s.id === sid); if (!sec) { render(); return; }
+    const items = TC.parseSpokenItems(text, I18N.getLang());
+    const have = new Set(c.obj.sections.flatMap(s => s.items.map(i => TC.norm(i.name))));
+    const fresh = items.filter(i => !have.has(TC.norm(i.name)));
+    ui.addingIn = sid;
+    if (!fresh.length) { render(); toast(items.length ? L('voice_already') : L('voice_nothing', { text })); return; }
+    const made = fresh.map(i => newItem(c.kind, i.name, i.qty, c.obj.phase));
+    ui.flash = new Set(made.map(i => i.id));
+    commit(() => { sec.items.push(...made); touch(c.obj); },
+      L('voice_added', { items: fresh.map(i => i.name + (i.qty ? ' ×' + TC.tidyRule(i.qty) : '')).join(', ') }) + (items.length > fresh.length ? L('voice_skipped', { n: items.length - fresh.length }) : ''));
+  }
 
   /* ---------- sheets ---------- */
   function tplPickList(selected, type) {
