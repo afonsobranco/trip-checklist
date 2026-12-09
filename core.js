@@ -748,8 +748,14 @@
     }
   }
 
+  /** The backup without its export time: what the Drive copy stores, so Drive and the manual file share one format. */
+  function backupBody(state) {
+    return { app: 'trip-checklist', version: DATA_VERSION, data: clone(state) };
+  }
+
   function makeBackup(state) {
-    return { app: 'trip-checklist', version: DATA_VERSION, exportedAt: new Date().toISOString(), data: clone(state) };
+    const b = backupBody(state);
+    return { app: b.app, version: b.version, exportedAt: new Date().toISOString(), data: b.data };
   }
 
   /** Merge an imported state into the current one: add what is new, skip exact duplicates,
@@ -787,7 +793,7 @@
     progress, inScope, backScopeActive, tickKey,
     tripToText, templateToText,
     planSaveBack, applySaveBack, templateFromTrip,
-    emptyState, sanitizeState, validateBackup, makeBackup, mergeStates,
+    emptyState, sanitizeState, validateBackup, backupBody, makeBackup, mergeStates,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TC = api;

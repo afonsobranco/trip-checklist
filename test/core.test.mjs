@@ -218,4 +218,19 @@ test('every key has both languages', () => {
   assert.deepEqual(en.filter(k => !pt.includes(k)), []);
 });
 
+test('backupBody: no time-dependent fields; Drive copy round-trips through sanitizeState unchanged', () => {
+  const s = TC.emptyState();
+  const tpl = s.templates[0];
+  s.trips.push(TC.createTrip({ name: 'Lisbon', start: '2026-12-20', end: '2026-12-23', nights: 3, templates: [tpl] }));
+  s.trips[0].sections[0].items[0].packed = true;
+  const o = TC.backupBody(s);
+  assert.ok(!('exportedAt' in o));
+  const back = TC.sanitizeState(JSON.parse(JSON.stringify(o)), []);
+  assert.deepEqual(TC.backupBody(back), o, 'export → import → export is identical');
+  assert.deepEqual(back, s);
+  const file = TC.makeBackup(s); assert.ok(file.exportedAt); delete file.exportedAt;
+  assert.deepEqual(file, o, 'manual backup file = Drive copy + export time');
+  assert.equal(TC.validateBackup(JSON.parse(JSON.stringify(TC.makeBackup(s)))).ok, true);
+});
+
 console.log(process.exitCode ? 'Some tests failed' : 'All ' + passed + ' tests passed');

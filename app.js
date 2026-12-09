@@ -64,11 +64,17 @@
     }
     return TC.emptyState();
   }
-  function save() {
+  function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch (e) {
       if (!storageWarned) { storageWarned = true; toast(L('save_failed')); }
       return false;
     }
+  }
+  /* Every normal save also tells Tuna Sync (Google Drive) that something changed. Pulls from Drive use persist(), so they never echo back. */
+  function save() {
+    const ok = persist();
+    try { if (window.TunaSync) window.TunaSync.changed('trip-checklist'); } catch (e) { /* sync is optional */ }
+    return ok;
   }
   /* ---------- language ---------- */
   function savedLang() { try { const l = localStorage.getItem(LANG_KEY); return I18N.LANGS.includes(l) ? l : 'auto'; } catch (e) { return 'auto'; } }
@@ -211,7 +217,8 @@
     if (extra) { top.innerHTML = '<div class="wrap">' + extra + '</div>'; return; }
     top.innerHTML = '<div class="wrap"><h1 class="brand"><span class="logo">' + icon('suitcase') + '</span>Trip Checklist</h1>' +
       '<nav class="desk-nav" aria-label="' + esc(L('nav_label')) + '">' + TABS.map(t => '<a href="' + t.hash + '"' + (t.view === r.view ? ' aria-current="page"' : '') + '>' + icon(t.icon) + esc(L(t.label)) + '</a>').join('') + '</nav>' +
-      hubLink() + themeBtn() + '</div>';
+      '<span data-tuna-sync></span>' + hubLink() + themeBtn() + '</div>';
+    if (window.TunaSync && window.TunaSync.mount) window.TunaSync.mount();
   }
   function renderTabbar(r) {
     $('#tabbar').innerHTML = '<div class="wrap">' + TABS.map(t => '<a class="tab" href="' + t.hash + '"' + (t.view === r.view ? ' aria-current="page"' : '') + '>' + icon(t.icon) + '<span>' + esc(L(t.label)) + '</span></a>').join('') + '</div>';
@@ -1264,6 +1271,38 @@
       },
     });
   }
+
+  /* ---------- Drive sync (Tuna Sync) ---------- */
+  function registerSync() {
+    const ts = window.TunaSync;
+    if (!ts || !ts.register) return; // the shared script is missing (offline first visit, blocked): the app works as before
+    ts.register({
+      app: 'trip-checklist', title: 'Trip Checklist', schemaVersion: TC.DATA_VERSION,
+      locale: I18N.getLang() === 'pt' ? 'pt-PT' : undefined,
+      // Same shape as the manual backup file (minus its export time), and the same validator (TC.sanitizeState) on the way back.
+      exportData: () => TC.backupBody(state),
+      importData: (d) => {
+        state = d ? TC.sanitizeState(d, []) : TC.emptyState();
+        persist();
+        // The data under the screen was replaced: drop the old undo and any sheet that was editing the old copy.
+        clearTimeout(toastTimer); $('#toasts').innerHTML = '';
+        closeSheet();
+        render();
+      },
+      clearData: () => { state = TC.emptyState(); persist(); clearTimeout(toastTimer); $('#toasts').innerHTML = ''; closeSheet(); render(); },
+      isEmpty: (d) => {
+        const x = d && d.data;
+        if (!x || (x.trips || []).length) return false;
+        const starters = TC.starterTemplates().map(t => t.id).sort().join();
+        return (x.templates || []).every(t => t.starter) && (x.templates || []).map(t => t.id).sort().join() === starters;
+      },
+      summarize: (d) => {
+        const x = (d && d.data) || {}; const trips = x.trips || [];
+        return plural((x.templates || []).length, 'template') + ' · ' + plural(trips.filter(t => !t.archived).length, 'trip');
+      },
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', registerSync); else registerSync();
 
   /* ---------- boot ---------- */
   window.addEventListener('hashchange', render);

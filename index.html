@@ -111,6 +111,15 @@
     }
     .icon-btn:hover { background: var(--surface-2); color: var(--text); }
     .hub-link { text-decoration: none; }
+    /* Drive sync chip (Tuna Sync): same flat look as the other header buttons */
+    [data-tuna-sync] { display: contents; }
+    [data-tuna-sync] .ts-chip { border-color: transparent; background: transparent; box-shadow: none; }
+    [data-tuna-sync] .ts-chip:hover { background: var(--surface-2); }
+    /* The header is tight on desktop (brand + four links), so the chip stays icon-only here; its tooltip and aria-label carry the status. */
+    .topbar [data-tuna-sync] .ts-chip .ts-lbl { display: none; }
+    .topbar [data-tuna-sync] .ts-chip::after { position: absolute; top: 8px; right: 8px; order: 0; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg); }
+    .topbar [data-tuna-sync] .ts-chip[data-tone=muted]::after { display: none; }
+    .brand { white-space: nowrap; }
     .icon-btn.danger:hover { color: var(--danger); background: var(--danger-soft); }
 
     /* bottom tab bar (phone) */
@@ -459,6 +468,7 @@
   <noscript><p style="padding:20px">Trip Checklist needs JavaScript. · O Trip Checklist precisa de JavaScript.</p></noscript>
   <script src="i18n.js"></script>
   <script src="core.js"></script>
+  <script src="/sync/v1/tuna-sync.js" data-app="trip-checklist" defer></script>
   <script src="app.js"></script>
 </body>
 </html>
